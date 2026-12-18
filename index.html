@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《星布谷地》花朵雜交擺法規劃與驗算器</title>
+  <style>
+    :root {
+      --bg: #f6f4ee;
+      --card: #ffffff;
+      --border: #e2ddd0;
+      --text: #2c302a;
+      --muted: #6f7468;
+      --a-bg: #d1fae5;
+      --a-bd: #10b981;
+      --a-tx: #065f46;
+      --b-bg: #dbeafe;
+      --b-bd: #3b82f6;
+      --b-tx: #1e40af;
+      --x-bg: #f3efe6;
+      --x-bd: #d6cfc0;
+      --x-tx: #8c8575;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --primary: #2f7d5b;
+      --primary-hover: #256448;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+    }
+
+    header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mode-switch {
+      display: flex;
+      background: #efeae0;
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--muted);
+      transition: all 0.15s;
+    }
+
+    .mode-btn.active {
+      background: var(--primary);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+    }
+
+    .card h2 {
+      margin: 0 0 12px 0;
+      font-size: 1.08rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+      min-width: 105px;
+    }
+
+    .field label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    input[type="number"], textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      background: #fcfbf8;
+      color: var(--text);
+    }
+
+    textarea {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      resize: vertical;
+      min-height: 78px;
+      letter-spacing: 1px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: #f8f6f0;
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+
+    .btn:hover { background: #ece7dc; }
+    .btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .btn.primary:hover { background: var(--primary-hover); }
+    .btn.primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .chip {
+      font-size: 0.78rem;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #faf8f3;
+      cursor: pointer;
+      color: var(--muted);
+    }
+    .chip:hover { background: #ede8dc; color: var(--text); }
+
+    .brush-group {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .brush-btn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 2px solid transparent;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.88rem;
+    }
+    .brush-btn[data-val="1"] { background: var(--a-bg); color: var(--a-tx); }
+    .brush-btn[data-val="2"] { background: var(--b-bg); color: var(--b-tx); }
+    .brush-btn[data-val="0"] { background: var(--x-bg); color: var(--x-tx); }
+    .brush-btn[data-val="cycle"] { background: #ede9fe; color: #5b21b6; }
+    .brush-btn.active { border-color: #1f2937; }
+
+    .grid-wrap {
+      overflow-x: auto;
+      padding: 8px;
+      background: #faf8f4;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      margin: 10px 0;
+      display: flex;
+      justify-content: center;
+    }
+
+    .grid-board {
+      display: grid;
+      gap: 4px;
+      user-select: none;
+    }
+
+    .cell {
+      width: 38px;
+      height: 38px;
+      border-radius: 7px;
+      border: 1.5px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.08s;
+    }
+    .cell:hover { transform: scale(1.06); z-index: 2; }
+
+    .cell.A { background: var(--a-bg); border-color: var(--a-bd); color: var(--a-tx); }
+    .cell.B { background: var(--b-bg); border-color: var(--b-bd); color: var(--b-tx); }
+    .cell.X { background: var(--x-bg); border-color: var(--x-bd); color: var(--x-tx); font-weight: 500; }
+
+    .cell.dead {
+      box-shadow: 0 0 0 2px var(--danger) inset;
+      background: #fee2e2 !important;
+      color: #991b1b !important;
+    }
+    .cell.warn-1x::after {
+      content: "1X";
+      position: absolute;
+      bottom: 1px;
+      right: 2px;
+      font-size: 0.56rem;
+      font-weight: 700;
+      color: #b45309;
+      background: rgba(254, 243, 199, 0.92);
+      padding: 0 2px;
+      border-radius: 3px;
+      line-height: 1.1;
+    }
+
+    .cell .deg-badge {
+      position: absolute;
+      top: 1px;
+      left: 2px;
+      font-size: 0.58rem;
+      font-weight: 700;
+      opacity: 0.72;
+      line-height: 1;
+    }
+
+    .cell.hole-hot {
+      box-shadow: 0 0 0 2px var(--warn) inset;
+    }
+
+    .mini-grid {
+      display: grid;
+      gap: 3px;
+    }
+    .mini-cell {
+      width: 28px;
+      height: 28px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.8rem;
+      position: relative;
+    }
+    .mini-cell.A { background: var(--a-bg); border-color: var(--a-bd); color: var(--a-tx); }
+    .mini-cell.B { background: var(--b-bg); border-color: var(--b-bd); color: var(--b-tx); }
+    .mini-cell.X { background: var(--x-bg); border-color: var(--x-bd); color: var(--x-tx); font-weight: 400; }
+    .mini-cell.warn-1x::after {
+      content: "•";
+      position: absolute;
+      top: -2px;
+      right: 2px;
+      color: #d97706;
+      font-size: 0.9rem;
+    }
+
+    .stats-box {
+      background: #f9f7f2;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.88rem;
+    }
+
+    .stat-big {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--primary);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    .badge.ok { background: #d1fae5; color: #065f46; }
+    .badge.err { background: #fee2e2; color: #991b1b; }
+    .badge.warn { background: #fef3c7; color: #92400e; }
+
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    @media (max-width: 680px) {
+      .result-grid { grid-template-columns: 1fr; }
+    }
+
+    .result-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      background: #fcfbf8;
+    }
+    .result-card.recommended {
+      border-color: var(--primary);
+      background: #f7fcf9;
+    }
+
+    .dim-pill {
+      white-space: nowrap;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: #efeae0;
+      color: var(--text);
+      flex-shrink: 0;
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 8px;
+      background: #e5e1d8;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0;
+      display: none;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width 0.1s;
+    }
+
+    .muted { color: var(--muted); font-size: 0.82rem; }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>🌸 《星布谷地》花朵雜交擺法規劃與驗算器</h1>
+      <div class="muted">九宮格 8 鄰域判定・外圍預設為空地 X・每株花至少需有 1 格 X</div>
+    </div>
+    <div class="mode-switch">
+      <button class="mode-btn active" id="modeAbBtn" onclick="setMode('AB')">模式一：純 AB 雜交</button>
+      <button class="mode-btn" id="modeAaAbBtn" onclick="setMode('AA_AB')">模式二：AA 自交 ＋ AB 雜交</button>
+    </div>
+  </header>
+
+  <div class="main-grid">
+    <!-- 左側：即時驗算畫板與純文字匯入匯出 -->
+    <section class="card">
+      <h2>
+        <span>🎨 即時驗算畫板（手動點格 / 貼上文字）</span>
+        <span class="dim-pill" id="editorDimLabel">3 × 10</span>
+      </h2>
+
+      <div class="row">
+        <div class="brush-group">
+          <span class="muted">畫筆：</span>
+          <button class="brush-btn active" data-val="cycle" onclick="setBrush('cycle')">循環點擊</button>
+          <button class="brush-btn" data-val="1" onclick="setBrush('1')">種 A</button>
+          <button class="brush-btn" data-val="2" onclick="setBrush('2')">種 B</button>
+          <button class="brush-btn" data-val="0" onclick="setBrush('0')">挖空 X</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="muted">畫板尺寸：</span>
+        <button class="btn" onclick="resizeEditor(-1, 0)">－排</button>
+        <button class="btn" onclick="resizeEditor(1, 0)">＋排</button>
+        <button class="btn" onclick="resizeEditor(0, -1)">－欄</button>
+        <button class="btn" onclick="resizeEditor(0, 1)">＋欄</button>
+        <button class="btn" onclick="clearEditor()">全清空 X</button>
+        <button class="btn" onclick="loadSample3x10()">載入示範</button>
+      </div>
+
+      <div class="grid-wrap">
+        <div id="editorBoard" class="grid-board"></div>
+      </div>
+
+      <div class="legend">
+        <span>左上數字 = 該花貢獻次數</span>
+        <span>右下 <b style="color:#b45309;">1X</b> = 只剩 1 格空地</span>
+        <span><b style="color:#dc2626;">紅框</b> = 0 格空地（違規死格）</span>
+        <span><b style="color:#d97706;">黃框 X</b> = 多株單洞花搶同一洞</span>
+      </div>
+
+      <div id="editorStats" class="stats-box" style="margin-top:10px;"></div>
+
+      <div style="margin-top:12px;">
+        <label class="muted" style="display:block; margin-bottom:4px; font-weight:600;">
+          純文字匯入 / 匯出（支援換行或「 / 」分隔，例如 AAABBBBBBB / AAABABABAB / XAXAXBXBXB）
+        </label>
+        <textarea id="textBox" spellcheck="false"></textarea>
+        <div class="row" style="margin-top:6px; margin-bottom:0;">
+          <button class="btn primary" onclick="importText()">📥 匯入文字到畫板驗算</button>
+          <button class="btn" onclick="copyText('textBox')">📋 複製畫板文字</button>
+          <button class="btn" onclick="fillCountsFromEditor()">↗ 將目前 A/B 數量帶入右側求解</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側：自動最佳擺法求解器 -->
+    <section class="card">
+      <h2>
+        <span>🧠 深度最佳擺法求解器</span>
+        <span class="badge ok" id="solverModeTag">目前規則：純 AB 雜交</span>
+      </h2>
+
+      <div class="row">
+        <div class="field">
+          <label>A 花數量</label>
+          <input type="number" id="inputA" min="0" max="200" value="11" />
+        </div>
+        <div class="field">
+          <label>B 花數量</label>
+          <input type="number" id="inputB" min="0" max="200" value="14" />
+        </div>
+        <div class="field">
+          <label>最大高（排數，留空＝不限）</label>
+          <input type="number" id="maxH" min="1" max="30" placeholder="不限制" />
+        </div>
+        <div class="field">
+          <label>最大寬（欄數，留空＝不限）</label>
+          <input type="number" id="maxW" min="1" max="30" placeholder="不限制" />
+        </div>
+      </div>
+
+      <div class="row">
+        <span class="muted">快捷場地限制：</span>
+        <button class="chip" onclick="setDimLimit('', '')">不限制（自由最佳）</button>
+        <button class="chip" onclick="setDimLimit('', 7)">寬限 7 格</button>
+        <button class="chip" onclick="setDimLimit('', 8)">寬限 8 格</button>
+        <button class="chip" onclick="setDimLimit(6, 8)">藍圖 6×8</button>
+        <button class="chip" onclick="setDimLimit(8, 6)">藍圖 8×6</button>
+        <button class="chip" onclick="setDimLimit(3, '')">限 3 排高</button>
+      </div>
+
+      <div class="row">
+        <button class="btn primary" id="solveBtn" onclick="runSolver(false)">🚀 深度規劃最佳擺法</button>
+        <button class="btn" id="continueBtn" onclick="runSolver(true)" style="display:none;">➕ 繼續多搜一輪（保留最高分）</button>
+        <span class="muted" id="solverStatus"></span>
+      </div>
+
+      <div class="progress-bar" id="progressBar">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+
+      <div id="solverResults" class="result-grid">
+        <div class="muted" style="grid-column: 1 / -1; padding: 20px; text-align: center; background: #faf8f4; border-radius: 10px; border: 1px dashed var(--border);">
+          確認右上角規則模式（<b>純 AB</b> 或 <b>AA自交+AB</b>）並輸入 A / B 數量後，點擊「深度規劃最佳擺法」即可直接產出微疏與極限雙版本。
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+  // ====== 全域狀態 ======
+  let currentMode = 'AB'; // 'AB' | 'AA_AB'
+  let currentBrush = 'cycle'; // 'cycle' | '1' | '2' | '0'
+  let editorH = 3;
+  let editorW = 10;
+  let editorGrid = new Int8Array(30);
+
+  let lastSolutions = { sparse: null, extreme: null };
+  let archiveMap = new Map(); // 供「繼續多搜」保留歷史紀錄
+  let archiveMaxScore = -1;
+  let archiveSignature = '';
+  let isSolving = false;
+
+  // 可重複使用的緩衝區（消除記憶體分配，大幅加速模擬退火）
+  let soleDepsBuf = new Int16Array(1024);
+
+  const DIRS = [
+    [-1,-1], [-1,0], [-1,1],
+    [ 0,-1],         [ 0,1],
+    [ 1,-1], [ 1,0], [ 1,1]
+  ];
+
+  function charToCode(ch) {
+    if (ch === 'A' || ch === 'a') return 1;
+    if (ch === 'B' || ch === 'b') return 2;
+    return 0;
+  }
+
+  function codeToChar(code) {
+    return code === 1 ? 'A' : (code === 2 ? 'B' : 'X');
+  }
+
+  function gridToText(grid, H, W, sep = '\n') {
+    const rows = [];
+    for (let r = 0; r < H; r++) {
+      let s = '';
+      for (let c = 0; c < W; c++) s += codeToChar(grid[r * W + c]);
+      rows.push(s);
+    }
+    return rows.join(sep);
+  }
+
+  function trimGrid(grid, H, W) {
+    let minR = H, maxR = -1, minC = W, maxC = -1;
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < W; c++) {
+        if (grid[r * W + c] !== 0) {
+          if (r < minR) minR = r;
+          if (r > maxR) maxR = r;
+          if (c < minC) minC = c;
+          if (c > maxC) maxC = c;
+        }
+      }
+    }
+    if (maxR === -1) return { grid: new Int8Array(1), H: 1, W: 1 };
+    const nH = maxR - minR + 1;
+    const nW = maxC - minC + 1;
+    const nGrid = new Int8Array(nH * nW);
+    for (let r = 0; r < nH; r++) {
+      for (let c = 0; c < nW; c++) {
+        nGrid[r * nW + c] = grid[(minR + r) * W + (minC + c)];
+      }
+    }
+    return { grid: nGrid, H: nH, W: nW };
+  }
+
+  function padGrid(grid, H, W, targetH, targetW) {
+    const nGrid = new Int8Array(targetH * targetW);
+    const offR = Math.floor((targetH - H) / 2);
+    const offC = Math.floor((targetW - W) / 2);
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < W; c++) {
+        nGrid[(offR + r) * targetW + (offC + c)] = grid[r * W + c];
+      }
+    }
+    return nGrid;
+  }
+
+  // ====== 核心評估函數（零 GC 快速版 + 詳細版共用） ======
+  function evaluateGrid(grid, H, W, mode, detailed = false) {
+    const len = H * W;
+    if (soleDepsBuf.length < len) soleDepsBuf = new Int16Array(len * 2);
+    soleDepsBuf.fill(0, 0, len);
+
+    let countA = 0, countB = 0;
+    let abFromA = 0, abFromB = 0, aaFromA = 0;
+    let deadCount = 0;
+    let singleXA = 0, singleXB = 0;
+    let twoPlusXA = 0, twoPlusXB = 0;
+
+    const cellXCount = detailed ? new Int8Array(len) : null;
+    const cellScore = detailed ? new Int8Array(len) : null;
+
+    for (let r = 0; r < H; r++) {
+      const rowBase = r * W;
+      for (let c = 0; c < W; c++) {
+        const idx = rowBase + c;
+        const val = grid[idx];
+        if (val === 0) continue;
+
+        if (val === 1) countA++;
+        else countB++;
+
+        let nA = 0, nB = 0, nX = 0;
+        let lastXIdx = -1;
+
+        for (let d = 0; d < 8; d++) {
+          const nr = r + DIRS[d][0];
+          const nc = c + DIRS[d][1];
+          if (nr < 0 || nr >= H || nc < 0 || nc >= W) {
+            nX++;
+          } else {
+            const nIdx = nr * W + nc;
+            const nv = grid[nIdx];
+            if (nv === 0) {
+              nX++;
+              lastXIdx = nIdx;
+            } else if (nv === 1) {
+              nA++;
+            } else {
+              nB++;
+            }
+          }
+        }
+
+        if (nX === 0) {
+          deadCount++;
+        } else if (nX === 1) {
+          if (val === 1) singleXA++;
+          else singleXB++;
+          if (lastXIdx >= 0) soleDepsBuf[lastXIdx]++;
+        } else {
+          if (val === 1) twoPlusXA++;
+          else twoPlusXB++;
+        }
+
+        let sc = 0;
+        if (val === 1) {
+          abFromA += nB;
+          sc += nB;
+          if (mode === 'AA_AB') {
+            aaFromA += nA;
+            sc += nA;
+          }
+        } else {
+          abFromB += nA;
+          sc += nA;
+        }
+
+        if (detailed) {
+          cellXCount[idx] = nX;
+          cellScore[idx] = sc;
+        }
+      }
+    }
+
+    let bottleneckPairs = 0;
+    let maxHoleDeps = 0;
+    for (let i = 0; i < len; i++) {
+      const k = soleDepsBuf[i];
+      if (k > maxHoleDeps) maxHoleDeps = k;
+      if (k > 1) bottleneckPairs += (k * (k - 1)) / 2;
+    }
+
+    const abScore = abFromA + abFromB;
+    const aaScore = mode === 'AA_AB' ? aaFromA : 0;
+    const realScore = abScore + aaScore;
+    const sparsePenalty = singleXA * 0.55 + singleXB * 0.30 + bottleneckPairs * 0.50;
+
+    return {
+      countA, countB,
+      abFromA, abFromB, aaFromA,
+      abPairs: abFromA,
+      aaPairs: mode === 'AA_AB' ? aaFromA / 2 : 0,
+      abScore, aaScore, realScore,
+      deadCount,
+      singleXA, singleXB,
+      twoPlusXA, twoPlusXB,
+      bottleneckPairs, maxHoleDeps,
+      sparsePenalty,
+      soleDeps: detailed ? soleDepsBuf.slice(0, len) : null,
+      cellXCount, cellScore
+    };
+  }
+
+  // ====== 模式切換（若已有右側結果則自動重算，防止看錯模式） ======
+  function setMode(mode) {
+    if (isSolving || currentMode === mode) return;
+    currentMode = mode;
+    document.getElementById('modeAbBtn').classList.toggle('active', mode === 'AB');
+    document.getElementById('modeAaAbBtn').classList.toggle('active', mode === 'AA_AB');
+
+    const tag = document.getElementById('solverModeTag');
+    tag.textContent = mode === 'AB' ? '目前規則：純 AB 雜交' : '目前規則：AA 自交 ＋ AB 雜交';
+    tag.className = mode === 'AB' ? 'badge ok' : 'badge warn';
+
+    renderEditor();
+    if (lastSolutions.sparse || lastSolutions.extreme) {
+      runSolver(false);
+    }
+  }
+
+  // ====== 左側畫板互動 ======
+  function setBrush(val) {
+    currentBrush = val;
+    document.querySelectorAll('.brush-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.val === val);
+    });
+  }
+
+  function loadSample3x10() {
+    document.getElementById('textBox').value = "AAABBBBBBB\nAAABABABAB\nXAXAXBXBXB";
+    importText();
+  }
+
+  function clearEditor() {
+    editorGrid.fill(0);
+    syncTextBoxFromEditor();
+    renderEditor();
+  }
+
+  function resizeEditor(dH, dW) {
+    const nH = Math.max(1, Math.min(20, editorH + dH));
+    const nW = Math.max(1, Math.min(20, editorW + dW));
+    if (nH === editorH && nW === editorW) return;
+    const nGrid = new Int8Array(nH * nW);
+    for (let r = 0; r < Math.min(editorH, nH); r++) {
+      for (let c = 0; c < Math.min(editorW, nW); c++) {
+        nGrid[r * nW + c] = editorGrid[r * editorW + c];
+      }
+    }
+    editorH = nH;
+    editorW = nW;
+    editorGrid = nGrid;
+    syncTextBoxFromEditor();
+    renderEditor();
+  }
+
+  function syncTextBoxFromEditor() {
+    document.getElementById('textBox').value = gridToText(editorGrid, editorH, editorW, '\n');
+  }
+
+  function importText() {
+    const raw = document.getElementById('textBox').value.trim();
+    if (!raw) return;
+    const lines = raw.split(/[\n\/]+/)
+      .map(s => s.trim().toUpperCase().replace(/[^ABX]/g, ''))
+      .filter(s => s.length > 0);
+    if (lines.length === 0) return;
+
+    const H = Math.min(20, lines.length);
+    const W = Math.min(20, Math.max(...lines.map(l => l.length)));
+    const nGrid = new Int8Array(H * W);
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < Math.min(W, lines[r].length); c++) {
+        nGrid[r * W + c] = charToCode(lines[r][c]);
+      }
+    }
+    editorH = H;
+    editorW = W;
+    editorGrid = nGrid;
+    syncTextBoxFromEditor();
+    renderEditor();
+  }
+
+  function copyText(elemId) {
+    const el = document.getElementById(elemId);
+    el.select();
+    navigator.clipboard?.writeText(el.value).catch(() => document.execCommand('copy'));
+  }
+
+  function fillCountsFromEditor() {
+    const ev = evaluateGrid(editorGrid, editorH, editorW, currentMode, false);
+    document.getElementById('inputA').value = ev.countA;
+    document.getElementById('inputB').value = ev.countB;
+  }
+
+  function onCellClick(idx, e) {
+    if (e && e.button === 2) {
+      editorGrid[idx] = 0;
+    } else if (currentBrush === 'cycle') {
+      editorGrid[idx] = (editorGrid[idx] + 1) % 3;
+    } else {
+      editorGrid[idx] = parseInt(currentBrush, 10);
+    }
+    syncTextBoxFromEditor();
+    renderEditor();
+  }
+
+  function renderEditor() {
+    document.getElementById('editorDimLabel').textContent = `${editorH} × ${editorW}`;
+    const board = document.getElementById('editorBoard');
+    board.style.gridTemplateColumns = `repeat(${editorW}, 38px)`;
+    board.innerHTML = '';
+
+    const ev = evaluateGrid(editorGrid, editorH, editorW, currentMode, true);
+
+    for (let r = 0; r < editorH; r++) {
+      for (let c = 0; c < editorW; c++) {
+        const idx = r * editorW + c;
+        const val = editorGrid[idx];
+        const ch = codeToChar(val);
+        const div = document.createElement('div');
+        div.className = `cell ${ch}`;
+
+        if (val !== 0) {
+          const xCnt = ev.cellXCount[idx];
+          if (xCnt === 0) div.classList.add('dead');
+          else if (xCnt === 1) div.classList.add('warn-1x');
+
+          const badge = document.createElement('span');
+          badge.className = 'deg-badge';
+          badge.textContent = ev.cellScore[idx];
+          div.appendChild(badge);
+          div.title = `(${r+1},${c+1}) ${ch}｜貢獻 ${ev.cellScore[idx]} 次｜九宮格內空地 X：${xCnt} 格`;
+        } else {
+          if (ev.soleDeps[idx] > 1) {
+            div.classList.add('hole-hot');
+            div.title = `(${r+1},${c+1}) 空地 X｜注意：有 ${ev.soleDeps[idx]} 株只有 1 格空地的花依賴此格`;
+          } else {
+            div.title = `(${r+1},${c+1}) 空地 X`;
+          }
+        }
+
+        const txt = document.createTextNode(ch);
+        div.appendChild(txt);
+        div.onclick = (e) => onCellClick(idx, e);
+        div.oncontextmenu = (e) => { e.preventDefault(); onCellClick(idx, { button: 2 }); };
+        board.appendChild(div);
+      }
+    }
+
+    const statusBadge = ev.deadCount === 0
+      ? `<span class="badge ok">✓ 全部花皆有空地（合法）</span>`
+      : `<span class="badge err">✗ 有 ${ev.deadCount} 株花被堵死（0 格 X，違規）</span>`;
+
+    const aaLine = currentMode === 'AA_AB'
+      ? `<div>雙向驗算：A 側 <b>${ev.abFromA + ev.aaFromA}</b>（AB:${ev.abFromA} + AA:${ev.aaFromA}）＋ B 側 <b>${ev.abFromB}</b> ＝ <b>${ev.realScore} 次</b><br>拆分貢獻：異色 AB <b>${ev.abScore} 次</b>（${ev.abPairs} 組）＋ 同色 AA <b>${ev.aaScore} 次</b>（${ev.aaPairs} 組）</div>`
+      : `<div>雙向驗算：A 側 <b>${ev.abFromA}</b> ＋ B 側 <b>${ev.abFromB}</b> ＝ <b>${ev.realScore} 次</b>（共 ${ev.abPairs} 組 AB 配對）</div>`;
+
+    const holeWarning = ev.maxHoleDeps > 1
+      ? `<span class="badge warn">單洞最多 ${ev.maxHoleDeps} 株 1X 花搶洞</span>`
+      : `<span class="badge ok">無單洞搶洞塞車</span>`;
+
+    document.getElementById('editorStats').innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+        <div>總次數：<span class="stat-big">${ev.realScore} 次</span></div>
+        <div>${statusBadge}</div>
+      </div>
+      <div>花朵數量：<b>A = ${ev.countA}</b> 株、<b>B = ${ev.countB}</b> 株</div>
+      ${aaLine}
+      <div style="margin-top:4px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+        <span>空地品質：A 雙洞 <b>${ev.twoPlusXA}/${ev.countA}</b>、B 雙洞 <b>${ev.twoPlusXB}/${ev.countB}</b></span>
+        ${holeWarning}
+      </div>
+    `;
+  }
+
+  // ====== 深度求解器：候選尺寸生成、聰明模板、2-opt 補刀 ======
+  function setDimLimit(h, w) {
+    document.getElementById('maxH').value = h;
+    document.getElementById('maxW').value = w;
+  }
+
+  function buildCandidateDims(nA, nB, maxHInput, maxWInput) {
+    const N = nA + nB;
+    const hasMaxH = maxHInput > 0;
+    const hasMaxW = maxWInput > 0;
+    const dims = [];
+    const seen = new Set();
+
+    function addDim(h, w) {
+      if (h < 1 || w < 1) return;
+      if (hasMaxH && h > maxHInput) return;
+      if (hasMaxW && w > maxWInput) return;
+      if (h * w < N) return;
+      if (h >= 3 && w >= 3 && h * w === N) return;
+      const key = `${h}x${w}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        dims.push({ h, w });
+      }
+    }
+
+    if (N === 0) return [{ h: 1, w: 1 }];
+
+    const minNeededArea = (N >= 9) ? N + Math.max(1, Math.floor(N / 7)) : N;
+    const maxSearchH = hasMaxH ? Math.min(20, maxHInput) : Math.min(14, Math.max(5, Math.ceil(Math.sqrt(N * 2.2))));
+    const maxSearchW = hasMaxW ? Math.min(24, maxWInput) : Math.min(16, Math.max(6, Math.ceil(Math.sqrt(N * 2.5)) + 2));
+
+    if (hasMaxH && hasMaxW) {
+      addDim(maxHInput, maxWInput);
+      if (maxHInput * maxWInput > N + 2) {
+        addDim(maxHInput, maxWInput - 1);
+        addDim(maxHInput - 1, maxWInput);
+      }
+    } else if (hasMaxH && !hasMaxW) {
+      const baseW = Math.ceil(N / maxHInput);
+      for (let dw = 0; dw <= 4; dw++) addDim(maxHInput, baseW + dw);
+    } else if (!hasMaxH && hasMaxW) {
+      const baseH = Math.ceil(N / maxWInput);
+      for (let dh = 0; dh <= 3; dh++) addDim(baseH + dh, maxWInput);
+    }
+
+    for (let h = 3; h <= maxSearchH; h++) {
+      for (let w = h; w <= maxSearchW; w++) {
+        const area = h * w;
+        if (area >= minNeededArea && area <= Math.max(N + 14, Math.ceil(N * 1.72))) {
+          addDim(h, w);
+        }
+        if ((hasMaxH || hasMaxW) && h !== w) {
+          if (area >= minNeededArea && area <= Math.max(N + 14, Math.ceil(N * 1.72))) {
+            addDim(w, h);
+          }
+        }
+      }
+    }
+    if (N <= 8) {
+      addDim(2, Math.ceil(N / 2));
+      addDim(3, Math.ceil(N / 3) + 1);
+    }
+
+    const idealArea1 = Math.ceil(N * 1.24);
+    const idealArea2 = Math.ceil(N * 1.48);
+    dims.sort((a, b) => {
+      const scoreA = Math.min(Math.abs(a.h * a.w - idealArea1), Math.abs(a.h * a.w - idealArea2)) + Math.abs(a.h - a.w) * 0.4;
+      const scoreB = Math.min(Math.abs(b.h * b.w - idealArea1), Math.abs(b.h * b.w - idealArea2)) + Math.abs(b.h - b.w) * 0.4;
+      return scoreA - scoreB;
+    });
+
+    return dims.slice(0, 9);
+  }
+
+  function createSeedGrid(H, W, nA, nB, seedType) {
+    const grid = new Int8Array(H * W);
+    let remA = nA, remB = nB;
+
+    const place = (r, c, type) => {
+      const idx = r * W + c;
+      if (grid[idx] !== 0) return false;
+      if (type === 1 && remA > 0) { grid[idx] = 1; remA--; return true; }
+      if (type === 2 && remB > 0) { grid[idx] = 2; remB--; return true; }
+      return false;
+    };
+
+    if (seedType === 'tiling_ab_xb') {
+      for (let r = 0; r < H; r++) {
+        for (let c = 0; c < W; c++) {
+          if (r % 2 === 1) place(r, c, c % 2 === 0 ? 1 : 2);
+          else if (c % 2 === 1) place(r, c, 2);
+        }
+      }
+    } else if (seedType === 'stripe_bab') {
+      for (let r = 0; r < H; r++) {
+        const wantA = (r % 2 === 1);
+        for (let c = 0; c < W; c++) {
+          place(r, c, wantA ? 1 : 2);
+        }
+      }
+    } else if (seedType === 'checker') {
+      for (let r = 0; r < H; r++) {
+        for (let c = 0; c < W; c++) {
+          place(r, c, (r + c) % 2 === 0 ? 2 : 1);
+        }
+      }
+    }
+
+    const emptyIdx = [];
+    for (let i = 0; i < H * W; i++) if (grid[i] === 0) emptyIdx.push(i);
+    for (let i = emptyIdx.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [emptyIdx[i], emptyIdx[j]] = [emptyIdx[j], emptyIdx[i]];
+    }
+    let ptr = 0;
+    while (remA > 0 && ptr < emptyIdx.length) { grid[emptyIdx[ptr++]] = 1; remA--; }
+    while (remB > 0 && ptr < emptyIdx.length) { grid[emptyIdx[ptr++]] = 2; remB--; }
+
+    return grid;
+  }
+
+  // 局部 2-opt 全對交換補刀：只要有任何一組交換能讓目標更優就馬上吃下，直到徹底收斂
+  function greedyPolish(grid, H, W, mode, sparseWeight, recordFn) {
+    const len = H * W;
+    if (len > 140) return; // 超大盤面跳過全對窮舉
+    let curEv = evaluateGrid(grid, H, W, mode, false);
+    let curObj = curEv.realScore - curEv.deadCount * 75 - curEv.sparsePenalty * sparseWeight;
+
+    for (let pass = 0; pass < 20; pass++) {
+      let bestI = -1, bestJ = -1;
+      let bestObj = curObj + 1e-6;
+
+      for (let i = 0; i < len - 1; i++) {
+        const vi = grid[i];
+        for (let j = i + 1; j < len; j++) {
+          const vj = grid[j];
+          if (vi === vj) continue;
+          grid[i] = vj;
+          grid[j] = vi;
+          const ev = evaluateGrid(grid, H, W, mode, false);
+          recordFn(grid, H, W, ev);
+          const obj = ev.realScore - ev.deadCount * 75 - ev.sparsePenalty * sparseWeight;
+          if (obj > bestObj) {
+            bestObj = obj;
+            bestI = i;
+            bestJ = j;
+          }
+          grid[i] = vi;
+          grid[j] = vj;
+        }
+      }
+      if (bestI === -1) break;
+      const tmp = grid[bestI];
+      grid[bestI] = grid[bestJ];
+      grid[bestJ] = tmp;
+      curObj = bestObj;
+    }
+  }
+
+  function runSAChain(initGrid, H, W, mode, steps, sparseWeight, recordFn) {
+    const len = H * W;
+    const cur = new Int8Array(initGrid);
+    let curEv = evaluateGrid(cur, H, W, mode, false);
+    recordFn(cur, H, W, curEv);
+    let curObj = curEv.realScore - curEv.deadCount * 75 - curEv.sparsePenalty * sparseWeight;
+
+    let bestGrid = new Int8Array(cur);
+    let bestObj = curObj;
+
+    const tStart = 4.8;
+    const tEnd = 0.04;
+
+    for (let step = 0; step < steps; step++) {
+      const temp = tStart * Math.pow(tEnd / tStart, step / steps);
+      const p1 = Math.floor(Math.random() * len);
+      let p2 = Math.floor(Math.random() * len);
+      if (cur[p1] === cur[p2]) {
+        p2 = (p2 + 1 + Math.floor(Math.random() * (len - 1))) % len;
+        if (cur[p1] === cur[p2]) continue;
+      }
+
+      const tmp = cur[p1];
+      cur[p1] = cur[p2];
+      cur[p2] = tmp;
+
+      const nextEv = evaluateGrid(cur, H, W, mode, false);
+      recordFn(cur, H, W, nextEv);
+      const nextObj = nextEv.realScore - nextEv.deadCount * 75 - nextEv.sparsePenalty * sparseWeight;
+      const delta = nextObj - curObj;
+
+      if (delta >= 0 || Math.random() < Math.exp(delta / temp)) {
+        curEv = nextEv;
+        curObj = nextObj;
+        if (curObj > bestObj) {
+          bestObj = curObj;
+          bestGrid.set(cur);
+        }
+      } else {
+        cur[p2] = cur[p1];
+        cur[p1] = tmp;
+      }
+    }
+
+    greedyPolish(bestGrid, H, W, mode, sparseWeight, recordFn);
+    return bestGrid;
+  }
+
+  // ====== 主求解流程（預設即深度優化） ======
+  async function runSolver(continueArchive = false) {
+    if (isSolving) return;
+    const nA = parseInt(document.getElementById('inputA').value, 10) || 0;
+    const nB = parseInt(document.getElementById('inputB').value, 10) || 0;
+    const maxH = parseInt(document.getElementById('maxH').value, 10) || 0;
+    const maxW = parseInt(document.getElementById('maxW').value, 10) || 0;
+
+    if (nA < 0 || nB < 0 || nA + nB === 0) {
+      alert('請輸入大於 0 的花朵數量！');
+      return;
+    }
+
+    const sig = `${currentMode}|${nA}|${nB}|${maxH}|${maxW}`;
+    if (!continueArchive || sig !== archiveSignature) {
+      archiveMap = new Map();
+      archiveMaxScore = -1;
+      archiveSignature = sig;
+    }
+
+    isSolving = true;
+    const solveBtn = document.getElementById('solveBtn');
+    const continueBtn = document.getElementById('continueBtn');
+    const progressBar = document.getElementById('progressBar');
+    const progressFill = document.getElementById('progressFill');
+    const statusEl = document.getElementById('solverStatus');
+
+    solveBtn.disabled = true;
+    continueBtn.disabled = true;
+    progressBar.style.display = 'block';
+    progressFill.style.width = '2%';
+    statusEl.textContent = '深度規劃中（全尺寸探索＋補刀優化）...';
+
+    const dims = buildCandidateDims(nA, nB, maxH, maxW);
+    if (dims.length === 0) {
+      document.getElementById('solverResults').innerHTML = `
+        <div class="stats-box" style="grid-column: 1 / -1; border-color:#fca5a5; background:#fef2f2; color:#991b1b;">
+          <b>場地尺寸過小，無法容納 ${nA + nB} 株花！</b><br>
+          請放寬「最大高 / 最大寬」限制，或確認長×寬足夠留出強制空地 X。
+        </div>`;
+      solveBtn.disabled = false;
+      continueBtn.disabled = false;
+      progressBar.style.display = 'none';
+      statusEl.textContent = '';
+      isSolving = false;
+      return;
+    }
+
+    const seedTypes = currentMode === 'AB'
+      ? ['tiling_ab_xb', 'checker', 'stripe_bab', 'random']
+      : ['stripe_bab', 'tiling_ab_xb', 'checker', 'random'];
+
+    function recordValid(grid, H, W, ev) {
+      if (ev.deadCount !== 0) return;
+      if (ev.realScore > archiveMaxScore) archiveMaxScore = ev.realScore;
+      const existing = archiveMap.get(ev.realScore);
+      if (!existing || ev.sparsePenalty < existing.ev.sparsePenalty) {
+        const trimmed = trimGrid(grid, H, W);
+        const trimmedEv = evaluateGrid(trimmed.grid, trimmed.H, trimmed.W, currentMode, true);
+        archiveMap.set(ev.realScore, {
+          grid: trimmed.grid,
+          H: trimmed.H,
+          W: trimmed.W,
+          ev: trimmedEv
+        });
+      }
+    }
+
+    const N = nA + nB;
+    const stepsPerChain = Math.min(34000, Math.max(16000, N * 850));
+    const totalTasks = dims.length * seedTypes.length + 4;
+    let doneTasks = 0;
+
+    // 第一階段：多尺寸 × 多模板深度退火
+    for (const dim of dims) {
+      const { h: H, w: W } = dim;
+      for (let sIdx = 0; sIdx < seedTypes.length; sIdx++) {
+        const seedType = seedTypes[sIdx];
+        // 交替搜尋「衝極限次數」與「防搶洞微疏」
+        const sparseWeight = (sIdx % 2 === 0) ? 0.04 : 1.05;
+        const initGrid = createSeedGrid(H, W, nA, nB, seedType);
+        runSAChain(initGrid, H, W, currentMode, stepsPerChain, sparseWeight, recordValid);
+
+        doneTasks++;
+        progressFill.style.width = `${Math.min(95, Math.round((doneTasks / totalTasks) * 100))}%`;
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+
+    // 第二階段：針對目前最高分的冠軍陣型，往原尺寸＋擴寬1格／擴高1格再深挖一次極限與微疏解
+    if (archiveMaxScore >= 0) {
+      const champ = archiveMap.get(archiveMaxScore);
+      const refineTargets = [
+        { h: champ.H, w: champ.W, sw: 0.02 },
+        { h: champ.H, w: champ.W + 1, sw: 1.15 },
+        { h: champ.H + 1, w: champ.W, sw: 1.15 },
+        { h: champ.H + 1, w: champ.W + 1, sw: 1.25 }
+      ].filter(t => (!maxH || t.h <= maxH) && (!maxW || t.w <= maxW));
+
+      for (const rt of refineTargets) {
+        const padded = padGrid(champ.grid, champ.H, champ.W, rt.h, rt.w);
+        runSAChain(padded, rt.h, rt.w, currentMode, Math.round(stepsPerChain * 1.2), rt.sw, recordValid);
+        doneTasks++;
+        progressFill.style.width = `${Math.min(99, Math.round((doneTasks / totalTasks) * 100))}%`;
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+
+    if (archiveMaxScore < 0) {
+      lastSolutions = { sparse: null, extreme: null };
+      document.getElementById('solverResults').innerHTML = `
+        <div class="stats-box" style="grid-column: 1 / -1; border-color:#fca5a5; background:#fef2f2; color:#991b1b;">
+          <b>在目前場地限制內找不到所有花皆有空地的合法擺法！</b><br>
+          建議將場地稍微放寬 1 格再試一次。
+        </div>`;
+    } else {
+      const extremeSol = archiveMap.get(archiveMaxScore);
+      let bestSparseSol = extremeSol;
+      let bestTradeoff = extremeSol.ev.realScore - extremeSol.ev.sparsePenalty * 1.15;
+
+      for (const [sc, sol] of archiveMap.entries()) {
+        if (sc >= archiveMaxScore - 4) {
+          const tradeoff = sc - sol.ev.sparsePenalty * 1.15;
+          if (tradeoff > bestTradeoff + 0.4) {
+            bestTradeoff = tradeoff;
+            bestSparseSol = sol;
+          }
+        }
+      }
+      if (bestSparseSol === extremeSol && extremeSol.ev.maxHoleDeps > 2) {
+        for (const [sc, sol] of archiveMap.entries()) {
+          if (sc >= archiveMaxScore - 6) {
+            const tradeoff = sc - sol.ev.sparsePenalty * 1.15;
+            if (tradeoff > bestTradeoff + 0.8) {
+              bestTradeoff = tradeoff;
+              bestSparseSol = sol;
+            }
+          }
+        }
+      }
+
+      lastSolutions = { sparse: bestSparseSol, extreme: extremeSol };
+      renderSolverResults();
+      continueBtn.style.display = 'inline-block';
+    }
+
+    solveBtn.disabled = false;
+    continueBtn.disabled = false;
+    progressBar.style.display = 'none';
+    statusEl.textContent = archiveMaxScore >= 0 ? `深度搜尋完成！目前最高 ${archiveMaxScore} 次` : '';
+    isSolving = false;
+  }
+
+  function renderMiniGridHtml(sol) {
+    const { grid, H, W, ev } = sol;
+    let html = `<div class="mini-grid" style="grid-template-columns: repeat(${W}, 28px);">`;
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < W; c++) {
+        const idx = r * W + c;
+        const val = grid[idx];
+        const ch = codeToChar(val);
+        const cls = val !== 0 && ev.cellXCount[idx] === 1 ? `mini-cell ${ch} warn-1x` : `mini-cell ${ch}`;
+        html += `<div class="${cls}">${ch}</div>`;
+      }
+    }
+    html += `</div>`;
+    return html;
+  }
+
+  function applySolutionToEditor(key) {
+    const sol = lastSolutions[key];
+    if (!sol) return;
+    editorH = sol.H;
+    editorW = sol.W;
+    editorGrid = new Int8Array(sol.grid);
+    syncTextBoxFromEditor();
+    renderEditor();
+  }
+
+  function copySolutionText(key) {
+    const sol = lastSolutions[key];
+    if (!sol) return;
+    const text = gridToText(sol.grid, sol.H, sol.W, '\n');
+    navigator.clipboard?.writeText(text).then(() => {
+      alert('已複製陣型文字！');
+    }).catch(() => {
+      document.getElementById('textBox').value = text;
+      copyText('textBox');
+    });
+  }
+
+  function renderSolverResults() {
+    const { sparse, extreme } = lastSolutions;
+    if (!sparse || !extreme) return;
+
+    const same = (sparse === extreme) || (
+      sparse.ev.realScore === extreme.ev.realScore &&
+      gridToText(sparse.grid, sparse.H, sparse.W) === gridToText(extreme.grid, extreme.H, extreme.W)
+    );
+
+    function cardHtml(sol, key, title, isRec) {
+      const ev = sol.ev;
+      const splitStr = currentMode === 'AA_AB'
+        ? `AB ${ev.abScore} 次（${ev.abPairs}組）＋ AA ${ev.aaScore} 次（${ev.aaPairs}組）`
+        : `${ev.abPairs} 組 AB 配對`;
+
+      const holeTag = ev.maxHoleDeps <= 1
+        ? `<span class="badge ok">極佳・無搶洞塞車</span>`
+        : (ev.maxHoleDeps <= 2
+            ? `<span class="badge ok">微疏・單洞最多 2 株</span>`
+            : `<span class="badge warn">塞車・單洞 ${ev.maxHoleDeps} 株搶位</span>`);
+
+      return `
+        <div class="result-card ${isRec ? 'recommended' : ''}">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+            <b>${title}</b>
+            <span class="dim-pill">${sol.H} × ${sol.W}</span>
+          </div>
+          <div style="margin-bottom:6px;">
+            <span class="stat-big">${ev.realScore} 次</span>
+            <span class="muted" style="margin-left:6px;">(${splitStr})</span>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+            ${holeTag}
+            <span class="badge" style="background:#f3efe6; color:#4b5563;">A 雙洞 ${ev.twoPlusXA}/${ev.countA}</span>
+            <span class="badge" style="background:#f3efe6; color:#4b5563;">B 雙洞 ${ev.twoPlusXB}/${ev.countB}</span>
+          </div>
+          <div class="grid-wrap" style="margin:8px 0;">
+            ${renderMiniGridHtml(sol)}
+          </div>
+          <div class="row" style="margin-bottom:0;">
+            <button class="btn primary" onclick="applySolutionToEditor('${key}')">← 載入左側驗算微調</button>
+            <button class="btn" onclick="copySolutionText('${key}')">📋 複製</button>
+          </div>
+        </div>
+      `;
+    }
+
+    const container = document.getElementById('solverResults');
+    if (same) {
+      container.innerHTML = `
+        <div style="grid-column: 1 / -1;">
+          ${cardHtml(extreme, 'extreme', '⭐ 推薦：理論極限兼顧微疏版（已達極限且空間分布良好）', true)}
+        </div>
+      `;
+    } else {
+      container.innerHTML =
+        cardHtml(sparse, 'sparse', `⭐ 推薦：微疏高次數版（只少極限 ${extreme.ev.realScore - sparse.ev.realScore} 次）`, true) +
+        cardHtml(extreme, 'extreme', '🔥 理論極限探索版（最高次數）', false);
+    }
+  }
+
+  // 初始化載入你測試的 3x10 擺法
+  loadSample3x10();
+</script>
+</body>
+</html>
