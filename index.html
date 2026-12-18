@@ -92,7 +92,7 @@
 
     .main-grid {
       display: grid;
-      grid-template-columns: 1fr 1.2fr;
+      grid-template-columns: 1fr 1.25fr;
       gap: 16px;
       align-items: start;
     }
@@ -365,6 +365,12 @@
       background: #f8fbff;
     }
 
+    .pool-section {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+    }
+
     .dim-pill {
       white-space: nowrap;
       font-size: 0.8rem;
@@ -472,10 +478,10 @@
       </div>
     </section>
 
-    <!-- 右側：自動最佳擺法求解器 -->
+    <!-- 右側：自動多輪對比求解器 -->
     <section class="card">
       <h2>
-        <span>🧠 深度最佳擺法求解器</span>
+        <span>🧠 多輪 PK 最佳擺法求解器</span>
         <span class="badge ok" id="solverModeTag">目前規則：純 AB 雜交</span>
       </h2>
 
@@ -509,8 +515,8 @@
       </div>
 
       <div class="row">
-        <button class="btn primary" id="solveBtn" onclick="runSolver(false)">🚀 深度規劃最佳擺法</button>
-        <button class="btn" id="continueBtn" onclick="runSolver(true)" style="display:none;">➕ 繼續多搜一輪（保留最佳紀錄）</button>
+        <button class="btn primary" id="solveBtn" onclick="runSolver(false)">🚀 深度規劃（自動 3 輪多尺寸 PK）</button>
+        <button class="btn" id="continueBtn" onclick="runSolver(true)" style="display:none;">➕ 再加搜 3 輪挑戰更高紀錄</button>
         <span class="muted" id="solverStatus"></span>
       </div>
 
@@ -520,25 +526,48 @@
 
       <div id="solverResults" class="result-grid">
         <div class="muted" style="grid-column: 1 / -1; padding: 20px; text-align: center; background: #faf8f4; border-radius: 10px; border: 1px dashed var(--border);">
-          確認右上角規則模式並輸入 A / B 數量後，點擊「深度規劃最佳擺法」，將同時為你找出「<b>微疏高次數版</b>」、「<b>清爽防搶洞版</b>」與「<b>理論極限版</b>」，且每張圖都可直接旋轉方向。
+          點擊「深度規劃」後，系統會<b>自動連續跑 3 輪不同路徑＋全尺寸交叉比較</b>，不僅挑出推薦三版本，底下還會列出<b>前 6 名不同尺寸／疏密候選</b>讓你自己對比挑選。
         </div>
+      </div>
+
+      <div id="candidatePoolWrap" class="pool-section" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          <b>🏆 更多高分候選擺法比較（不同尺寸／疏密取向，自己挑最順眼的）</b>
+          <span class="muted" id="poolSubtitle"></span>
+        </div>
+        <div id="candidatePoolGrid" class="result-grid"></div>
       </div>
     </section>
   </div>
 </div>
 
 <script>
+  // ====== 確定性亂數產生器 ======
+  function createPRNG(seed) {
+    let a = seed >>> 0;
+    return function() {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
   // ====== 全域狀態 ======
-  let currentMode = 'AB'; // 'AB' | 'AA_AB'
-  let currentBrush = 'cycle'; // 'cycle' | '1' | '2' | '0'
+  let currentMode = 'AB';
+  let currentBrush = 'cycle';
   let editorH = 3;
   let editorW = 10;
   let editorGrid = new Int8Array(30);
 
-  let lastSolutions = { sparse: null, clean: null, extreme: null };
-  let archiveMap = new Map();
+  let renderedSols = {}; // key -> { grid, H, W, ev }
+  let archiveByScore = new Map(); // score -> best sol
+  let archiveByScoreDim = new Map(); // "score|HxW" -> best sol（保留不同尺寸讓你比較！）
   let archiveMaxScore = -1;
   let archiveSignature = '';
+  let totalRoundsDone = 0;
+  let totalEvalsDone = 0;
   let isSolving = false;
 
   let soleDepsBuf = new Int16Array(1024);
@@ -715,7 +744,6 @@
     const abScore = abFromA + abFromB;
     const aaScore = mode === 'AA_AB' ? aaFromA : 0;
     const realScore = abScore + aaScore;
-    // 強化對 1X 單洞花與多花搶同一洞的懲罰
     const sparsePenalty = singleXA * 0.90 + singleXB * 0.65 + bottleneckPairs * 0.95;
 
     return {
@@ -747,7 +775,7 @@
     tag.className = mode === 'AB' ? 'badge ok' : 'badge warn';
 
     renderEditor();
-    if (lastSolutions.sparse || lastSolutions.extreme || lastSolutions.clean) {
+    if (archiveMaxScore >= 0) {
       runSolver(false);
     }
   }
@@ -924,7 +952,7 @@
     `;
   }
 
-  // ====== 深度求解器：涵蓋緊緻 / 微疏 / 透氣三區段尺寸 ======
+  // ====== 多輪求解器 ======
   function setDimLimit(h, w) {
     document.getElementById('maxH').value = h;
     document.getElementById('maxW').value = w;
@@ -952,7 +980,7 @@
 
     if (N === 0) return [{ h: 1, w: 1 }];
 
-    const minNeededArea = (N >= 9) ? N + Math.max(1, Math.floor(N / 7)) : N;
+    const minNeededArea = (N >= 9) ? N + Math.max(2, Math.floor(N / 8)) : N;
     const maxAllowedArea = Math.max(N + 18, Math.ceil(N * 1.95));
     const maxSearchH = hasMaxH ? Math.min(20, maxHInput) : Math.min(14, Math.max(5, Math.ceil(Math.sqrt(N * 2.4))));
     const maxSearchW = hasMaxW ? Math.min(24, maxWInput) : Math.min(18, Math.max(6, Math.ceil(Math.sqrt(N * 2.8)) + 2));
@@ -987,10 +1015,14 @@
       addDim(3, Math.ceil(N / 3) + 1);
     }
 
-    // 從「緊緻(1.22N)、微疏(1.48N)、清爽透氣(1.75N)」三個區段各挑出代表尺寸
     const picked = [];
     const pickedKeys = new Set();
-    const targets = [Math.ceil(N * 1.22), Math.ceil(N * 1.48), Math.ceil(N * 1.75)];
+    const targets = [
+      Math.max(N + 2, Math.ceil(N * 1.14)),
+      Math.ceil(N * 1.28),
+      Math.ceil(N * 1.48),
+      Math.ceil(N * 1.75)
+    ];
     for (const target of targets) {
       const sorted = [...allDims].sort((a, b) => {
         const sa = Math.abs(a.h * a.w - target) + Math.abs(a.h - a.w) * 0.45;
@@ -1004,14 +1036,28 @@
           pickedKeys.add(k);
           picked.push(d);
           count++;
-          if (count >= 4) break;
+          if (count >= 3) break;
         }
       }
     }
-    return picked.slice(0, 11);
+    return picked.slice(0, 12);
   }
 
-  function createSeedGrid(H, W, nA, nB, seedType) {
+  function fillUniform(grid, slots, type, count) {
+    const M = slots.length;
+    if (M === 0 || count <= 0) return 0;
+    const k = Math.min(M, count);
+    let placed = 0;
+    for (let i = 0; i < M; i++) {
+      if (Math.floor(((i + 1) * k) / M) > Math.floor((i * k) / M)) {
+        grid[slots[i]] = type;
+        placed++;
+      }
+    }
+    return placed;
+  }
+
+  function createSeedGrid(H, W, nA, nB, seedType, rng) {
     const grid = new Int8Array(H * W);
     let remA = nA, remB = nB;
 
@@ -1023,20 +1069,42 @@
       return false;
     };
 
-    if (seedType === 'tiling_ab_xb') {
+    if (seedType === 'stripe_even_major' || seedType === 'stripe_odd_major' || seedType === 'stripe_col_major') {
+      const major = nA >= nB ? 1 : 2;
+      const minor = nA >= nB ? 2 : 1;
+      const nMajor = major === 1 ? nA : nB;
+      const nMinor = minor === 1 ? nA : nB;
+      const majorSlots = [], minorSlots = [];
+
+      if (seedType === 'stripe_col_major') {
+        for (let c = 0; c < W; c++) {
+          for (let r = 0; r < H; r++) {
+            if (c % 2 === 0) majorSlots.push(r * W + c);
+            else minorSlots.push(r * W + c);
+          }
+        }
+      } else {
+        const evenParity = seedType === 'stripe_even_major' ? 0 : 1;
+        for (let r = 0; r < H; r++) {
+          for (let c = 0; c < W; c++) {
+            if (r % 2 === evenParity) majorSlots.push(r * W + c);
+            else minorSlots.push(r * W + c);
+          }
+        }
+      }
+
+      const pMaj = fillUniform(grid, majorSlots, major, nMajor);
+      const pMin = fillUniform(grid, minorSlots, minor, nMinor);
+      if (major === 1) { remA -= pMaj; remB -= pMin; }
+      else { remB -= pMaj; remA -= pMin; }
+    } else if (seedType === 'tiling_ab_xb') {
       for (let r = 0; r < H; r++) {
         for (let c = 0; c < W; c++) {
           if (r % 2 === 1) place(r, c, c % 2 === 0 ? 1 : 2);
           else if (c % 2 === 1) place(r, c, 2);
         }
       }
-    } else if (seedType === 'stripe_bab') {
-      for (let r = 0; r < H; r++) {
-        const wantA = (r % 2 === 1);
-        for (let c = 0; c < W; c++) place(r, c, wantA ? 1 : 2);
-      }
     } else if (seedType === 'breathable') {
-      // 透氣抗搶洞起手式：奇數排密排、偶數排間隔留 X 走廊（幾乎全雙洞）
       const major = nA >= nB ? 1 : 2;
       const minor = nA >= nB ? 2 : 1;
       for (let r = 0; r < H; r++) {
@@ -1048,16 +1116,12 @@
           }
         }
       }
-    } else if (seedType === 'checker') {
-      for (let r = 0; r < H; r++) {
-        for (let c = 0; c < W; c++) place(r, c, (r + c) % 2 === 0 ? 2 : 1);
-      }
     }
 
     const emptyIdx = [];
     for (let i = 0; i < H * W; i++) if (grid[i] === 0) emptyIdx.push(i);
     for (let i = emptyIdx.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(rng() * (i + 1));
       [emptyIdx[i], emptyIdx[j]] = [emptyIdx[j], emptyIdx[i]];
     }
     let ptr = 0;
@@ -1071,6 +1135,7 @@
     const len = H * W;
     if (len > 120) return;
     let curEv = evaluateGrid(grid, H, W, mode, false);
+    totalEvalsDone++;
     let curObj = curEv.realScore - curEv.deadCount * 75 - curEv.sparsePenalty * sparseWeight;
 
     for (let pass = 0; pass < 14; pass++) {
@@ -1085,6 +1150,7 @@
           grid[i] = vj;
           grid[j] = vi;
           const ev = evaluateGrid(grid, H, W, mode, false);
+          totalEvalsDone++;
           recordFn(grid, H, W, ev);
           const obj = ev.realScore - ev.deadCount * 75 - ev.sparsePenalty * sparseWeight;
           if (obj > bestObj) {
@@ -1104,10 +1170,11 @@
     }
   }
 
-  function runSAChain(initGrid, H, W, mode, steps, sparseWeight, recordFn) {
+  function runSAChain(initGrid, H, W, mode, steps, sparseWeight, rng, recordFn) {
     const len = H * W;
     const cur = new Int8Array(initGrid);
     let curEv = evaluateGrid(cur, H, W, mode, false);
+    totalEvalsDone++;
     recordFn(cur, H, W, curEv);
     let curObj = curEv.realScore - curEv.deadCount * 75 - curEv.sparsePenalty * sparseWeight;
 
@@ -1119,32 +1186,60 @@
 
     for (let step = 0; step < steps; step++) {
       const temp = tStart * Math.pow(tEnd / tStart, step / steps);
-      const p1 = Math.floor(Math.random() * len);
-      let p2 = Math.floor(Math.random() * len);
-      if (cur[p1] === cur[p2]) {
-        p2 = (p2 + 1 + Math.floor(Math.random() * (len - 1))) % len;
-        if (cur[p1] === cur[p2]) continue;
-      }
 
-      const tmp = cur[p1];
-      cur[p1] = cur[p2];
-      cur[p2] = tmp;
+      if (rng() < 0.85 || len < 3) {
+        const p1 = Math.floor(rng() * len);
+        let p2 = Math.floor(rng() * len);
+        if (cur[p1] === cur[p2]) {
+          p2 = (p2 + 1 + Math.floor(rng() * (len - 1))) % len;
+          if (cur[p1] === cur[p2]) continue;
+        }
+        const tmp = cur[p1];
+        cur[p1] = cur[p2];
+        cur[p2] = tmp;
 
-      const nextEv = evaluateGrid(cur, H, W, mode, false);
-      recordFn(cur, H, W, nextEv);
-      const nextObj = nextEv.realScore - nextEv.deadCount * 75 - nextEv.sparsePenalty * sparseWeight;
-      const delta = nextObj - curObj;
+        const nextEv = evaluateGrid(cur, H, W, mode, false);
+        totalEvalsDone++;
+        recordFn(cur, H, W, nextEv);
+        const nextObj = nextEv.realScore - nextEv.deadCount * 75 - nextEv.sparsePenalty * sparseWeight;
+        const delta = nextObj - curObj;
 
-      if (delta >= 0 || Math.random() < Math.exp(delta / temp)) {
-        curEv = nextEv;
-        curObj = nextObj;
-        if (curObj > bestObj) {
-          bestObj = curObj;
-          bestGrid.set(cur);
+        if (delta >= 0 || rng() < Math.exp(delta / temp)) {
+          curEv = nextEv;
+          curObj = nextObj;
+          if (curObj > bestObj) {
+            bestObj = curObj;
+            bestGrid.set(cur);
+          }
+        } else {
+          cur[p2] = cur[p1];
+          cur[p1] = tmp;
         }
       } else {
-        cur[p2] = cur[p1];
-        cur[p1] = tmp;
+        const p1 = Math.floor(rng() * len);
+        const p2 = (p1 + 1 + Math.floor(rng() * (len - 1))) % len;
+        const p3 = (p2 + 1 + Math.floor(rng() * (len - 1))) % len;
+        if (p1 === p3 || (cur[p1] === cur[p2] && cur[p2] === cur[p3])) continue;
+
+        const v1 = cur[p1], v2 = cur[p2], v3 = cur[p3];
+        cur[p1] = v3; cur[p2] = v1; cur[p3] = v2;
+
+        const nextEv = evaluateGrid(cur, H, W, mode, false);
+        totalEvalsDone++;
+        recordFn(cur, H, W, nextEv);
+        const nextObj = nextEv.realScore - nextEv.deadCount * 75 - nextEv.sparsePenalty * sparseWeight;
+        const delta = nextObj - curObj;
+
+        if (delta >= 0 || rng() < Math.exp(delta / temp)) {
+          curEv = nextEv;
+          curObj = nextObj;
+          if (curObj > bestObj) {
+            bestObj = curObj;
+            bestGrid.set(cur);
+          }
+        } else {
+          cur[p1] = v1; cur[p2] = v2; cur[p3] = v3;
+        }
       }
     }
 
@@ -1152,7 +1247,7 @@
     return bestGrid;
   }
 
-  // ====== 主求解流程 ======
+  // ====== 主求解流程：預設自動跑 3 輪不同種子深度 PK ======
   async function runSolver(continueArchive = false) {
     if (isSolving) return;
     const nA = parseInt(document.getElementById('inputA').value, 10) || 0;
@@ -1167,9 +1262,12 @@
 
     const sig = `${currentMode}|${nA}|${nB}|${maxH}|${maxW}`;
     if (!continueArchive || sig !== archiveSignature) {
-      archiveMap = new Map();
+      archiveByScore = new Map();
+      archiveByScoreDim = new Map();
       archiveMaxScore = -1;
       archiveSignature = sig;
+      totalRoundsDone = 0;
+      totalEvalsDone = 0;
     }
 
     isSolving = true;
@@ -1183,7 +1281,6 @@
     continueBtn.disabled = true;
     progressBar.style.display = 'block';
     progressFill.style.width = '2%';
-    statusEl.textContent = '深度規劃中（含清爽抗搶洞探索）...';
 
     const dims = buildCandidateDims(nA, nB, maxH, maxW);
     if (dims.length === 0) {
@@ -1201,140 +1298,283 @@
     }
 
     const N = nA + nB;
-    const seedConfigs = currentMode === 'AB'
-      ? [
-          { type: 'tiling_ab_xb', sw: 0.02 },
-          { type: 'checker', sw: 1.55 },
-          { type: 'breathable', sw: 2.75 },
-          { type: 'random', sw: 1.25 }
-        ]
-      : [
-          { type: 'stripe_bab', sw: 0.02 },
-          { type: 'tiling_ab_xb', sw: 1.55 },
-          { type: 'breathable', sw: 2.75 },
-          { type: 'random', sw: 1.25 }
-        ];
+    const hasDimLimit = (maxH > 0 || maxW > 0);
 
     function recordValid(grid, H, W, ev) {
       if (ev.deadCount !== 0) return;
       if (ev.realScore > archiveMaxScore) archiveMaxScore = ev.realScore;
-      const existing = archiveMap.get(ev.realScore);
-      if (!existing || ev.sparsePenalty < existing.ev.sparsePenalty) {
+
+      // 只在需要寫入時才 trim，大幅節省運算
+      const curBest = archiveByScore.get(ev.realScore);
+      if (!curBest || ev.sparsePenalty < curBest.ev.sparsePenalty - 1e-6) {
         const trimmed = trimGrid(grid, H, W);
         const trimmedEv = evaluateGrid(trimmed.grid, trimmed.H, trimmed.W, currentMode, true);
-        archiveMap.set(ev.realScore, {
-          grid: trimmed.grid,
-          H: trimmed.H,
-          W: trimmed.W,
-          ev: trimmedEv
-        });
+        const solObj = { grid: trimmed.grid, H: trimmed.H, W: trimmed.W, ev: trimmedEv };
+        archiveByScore.set(ev.realScore, solObj);
+
+        const dimNorm = hasDimLimit
+          ? `${trimmed.H}x${trimmed.W}`
+          : (trimmed.H <= trimmed.W ? `${trimmed.H}x${trimmed.W}` : `${trimmed.W}x${trimmed.H}`);
+        const sdKey = `${ev.realScore}|${dimNorm}`;
+        archiveByScoreDim.set(sdKey, solObj);
+      } else {
+        // 即使不是該分數最不塞車，若是不同長寬尺寸依然記錄進比較池
+        const trimmed = trimGrid(grid, H, W);
+        const dimNorm = hasDimLimit
+          ? `${trimmed.H}x${trimmed.W}`
+          : (trimmed.H <= trimmed.W ? `${trimmed.H}x${trimmed.W}` : `${trimmed.W}x${trimmed.H}`);
+        const sdKey = `${ev.realScore}|${dimNorm}`;
+        const curDimBest = archiveByScoreDim.get(sdKey);
+        if (!curDimBest || ev.sparsePenalty < curDimBest.ev.sparsePenalty - 1e-6) {
+          const trimmedEv = evaluateGrid(trimmed.grid, trimmed.H, trimmed.W, currentMode, true);
+          archiveByScoreDim.set(sdKey, { grid: trimmed.grid, H: trimmed.H, W: trimmed.W, ev: trimmedEv });
+        }
       }
     }
 
-    const stepsPerChain = Math.min(28000, Math.max(14000, N * 680));
-    const totalTasks = dims.length * seedConfigs.length + 5;
+    // 每次執行自動跑 3 個獨立大輪（Multi-Start PK）
+    const ROUNDS = 3;
+    const stepsStage1 = Math.min(20000, Math.max(10000, N * 520));
+    const stepsStage2 = Math.min(30000, Math.max(16000, N * 750));
+
+    const seedTypes = ['stripe_even_major', 'stripe_col_major', 'tiling_ab_xb', 'breathable', 'random'];
+    const totalTasks = ROUNDS * (dims.length * 3 + 5);
     let doneTasks = 0;
 
-    for (const dim of dims) {
-      const { h: H, w: W } = dim;
-      const areaRatio = (H * W) / N;
-      for (const cfg of seedConfigs) {
-        // 較緊緻的尺寸專攻極限/微疏，較透氣的尺寸專攻清爽不搶洞
-        const sw = areaRatio >= 1.55 ? Math.max(cfg.sw, 2.1) : cfg.sw;
-        const initGrid = createSeedGrid(H, W, nA, nB, cfg.type);
-        runSAChain(initGrid, H, W, currentMode, stepsPerChain, sw, recordValid);
+    for (let rIdx = 0; rIdx < ROUNDS; rIdx++) {
+      totalRoundsDone++;
+      const baseSeed = 20261219 + nA * 1009 + nB * 313 + maxH * 37 + maxW * 13 +
+                       (currentMode === 'AA_AB' ? 7777 : 0) + totalRoundsDone * 99991;
+      const rng = createPRNG(baseSeed);
 
-        doneTasks++;
-        progressFill.style.width = `${Math.min(92, Math.round((doneTasks / totalTasks) * 100))}%`;
-        await new Promise(r => setTimeout(r, 0));
+      statusEl.textContent = `正在進行第 ${rIdx + 1}/${ROUNDS} 輪多尺寸交叉 PK...`;
+
+      // 第一階段：掃描所有候選尺寸（每輪換不同起手組合與權重）
+      for (const dim of dims) {
+        const { h: H, w: W } = dim;
+        const areaRatio = (H * W) / N;
+        const roundSeeds = [
+          { type: seedTypes[(rIdx + 0) % seedTypes.length], sw: 0.02 },
+          { type: seedTypes[(rIdx + 2) % seedTypes.length], sw: areaRatio >= 1.5 ? 2.4 : 1.35 },
+          { type: seedTypes[(rIdx + 3) % seedTypes.length], sw: areaRatio >= 1.5 ? 2.9 : 0.05 }
+        ];
+
+        for (const cfg of roundSeeds) {
+          const initGrid = createSeedGrid(H, W, nA, nB, cfg.type, rng);
+          runSAChain(initGrid, H, W, currentMode, stepsStage1, cfg.sw, rng, recordValid);
+          doneTasks++;
+          progressFill.style.width = `${Math.min(96, Math.round((doneTasks / totalTasks) * 100))}%`;
+          await new Promise(r => setTimeout(r, 0));
+        }
       }
-    }
 
-    // 第二階段：從目前最高分冠軍往外擴寬/擴高再進行極限＋抗搶洞雙向深挖
-    if (archiveMaxScore >= 0) {
-      const champ = archiveMap.get(archiveMaxScore);
-      const refineTargets = [
-        { h: champ.H, w: champ.W, sw: 0.02 },
-        { h: champ.H, w: champ.W + 1, sw: 1.65 },
-        { h: champ.H + 1, w: champ.W, sw: 1.65 },
-        { h: champ.H + 1, w: champ.W + 1, sw: 2.80 },
-        { h: champ.H + 1, w: champ.W + 2, sw: 3.10 }
-      ].filter(t => (!maxH || t.h <= maxH) && (!maxW || t.w <= maxW));
+      // 第二階段：針對目前最高分冠軍做多方向深挖（原尺寸＋擴寬＋擴高）
+      if (archiveMaxScore >= 0) {
+        const champ = archiveByScore.get(archiveMaxScore);
+        const refineTargets = [
+          { h: champ.H, w: champ.W, sw: 0.01 },
+          { h: champ.H, w: champ.W + 1, sw: 1.65 },
+          { h: champ.H + 1, w: champ.W, sw: 1.65 },
+          { h: champ.H + 1, w: champ.W + 1, sw: 2.85 },
+          { h: champ.H + 1, w: champ.W + 2, sw: 3.15 }
+        ].filter(t => (!maxH || t.h <= maxH) && (!maxW || t.w <= maxW));
 
-      for (const rt of refineTargets) {
-        const padded = padGrid(champ.grid, champ.H, champ.W, rt.h, rt.w);
-        runSAChain(padded, rt.h, rt.w, currentMode, Math.round(stepsPerChain * 1.15), rt.sw, recordValid);
-        doneTasks++;
-        progressFill.style.width = `${Math.min(99, Math.round((doneTasks / totalTasks) * 100))}%`;
-        await new Promise(r => setTimeout(r, 0));
+        for (const rt of refineTargets) {
+          const padded = padGrid(champ.grid, champ.H, champ.W, rt.h, rt.w);
+          runSAChain(padded, rt.h, rt.w, currentMode, stepsStage2, rt.sw, rng, recordValid);
+          doneTasks++;
+          progressFill.style.width = `${Math.min(99, Math.round((doneTasks / totalTasks) * 100))}%`;
+          await new Promise(r => setTimeout(r, 0));
+        }
       }
     }
 
     if (archiveMaxScore < 0) {
-      lastSolutions = { sparse: null, clean: null, extreme: null };
+      renderedSols = {};
       document.getElementById('solverResults').innerHTML = `
         <div class="stats-box" style="grid-column: 1 / -1; border-color:#fca5a5; background:#fef2f2; color:#991b1b;">
           <b>在目前場地限制內找不到所有花皆有空地的合法擺法！</b><br>
           建議將場地稍微放寬 1 格再試一次。
         </div>`;
+      document.getElementById('candidatePoolWrap').style.display = 'none';
     } else {
-      const extremeSol = archiveMap.get(archiveMaxScore);
-
-      // 1. 微疏高次數版：依總次數自動放寬容許範圍（小規模 4 次、大規模約 5～6%）
-      const microBudget = Math.max(4, Math.round(archiveMaxScore * 0.055));
-      let bestSparseSol = extremeSol;
-      let bestTradeoff = extremeSol.ev.realScore - extremeSol.ev.sparsePenalty * 1.35;
-
-      for (const [sc, sol] of archiveMap.entries()) {
-        if (sc >= archiveMaxScore - microBudget) {
-          const tradeoff = sc - sol.ev.sparsePenalty * 1.35;
-          if (tradeoff > bestTradeoff + 0.5) {
-            bestTradeoff = tradeoff;
-            bestSparseSol = sol;
-          }
-        }
-      }
-
-      // 2. 清爽防搶洞版：在容許 ~13% 範圍內，挑搶洞懲罰最低（最疏朗、單洞不塞車）的解
-      const cleanBudget = Math.max(8, Math.round(archiveMaxScore * 0.13));
-      let bestCleanSol = bestSparseSol;
-      for (const [sc, sol] of archiveMap.entries()) {
-        if (sc >= archiveMaxScore - cleanBudget) {
-          if (sol.ev.sparsePenalty < bestCleanSol.ev.sparsePenalty - 0.6 ||
-              (Math.abs(sol.ev.sparsePenalty - bestCleanSol.ev.sparsePenalty) <= 0.6 && sc > bestCleanSol.ev.realScore)) {
-            bestCleanSol = sol;
-          }
-        }
-      }
-
-      lastSolutions = { sparse: bestSparseSol, clean: bestCleanSol, extreme: extremeSol };
-      renderSolverResults();
+      renderAllSolverOutputs();
       continueBtn.style.display = 'inline-block';
     }
 
     solveBtn.disabled = false;
     continueBtn.disabled = false;
     progressBar.style.display = 'none';
-    statusEl.textContent = archiveMaxScore >= 0 ? `深度搜尋完成！目前最高 ${archiveMaxScore} 次` : '';
+    statusEl.textContent = archiveMaxScore >= 0
+      ? `已完成 ${totalRoundsDone} 輪 PK（共比對 ${totalEvalsDone.toLocaleString()} 種擺法），最高 ${archiveMaxScore} 次`
+      : '';
     isSolving = false;
   }
 
+  function isSameSol(a, b) {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    return a.ev.realScore === b.ev.realScore &&
+           a.H === b.H && a.W === b.W &&
+           gridToText(a.grid, a.H, a.W) === gridToText(b.grid, b.H, b.W);
+  }
+
+  function renderAllSolverOutputs() {
+    renderedSols = {};
+    const extremeSol = archiveByScore.get(archiveMaxScore);
+
+    const microBudget = Math.max(4, Math.round(archiveMaxScore * 0.055));
+    let bestSparseSol = extremeSol;
+    let bestTradeoff = extremeSol.ev.realScore - extremeSol.ev.sparsePenalty * 1.35;
+
+    for (const [sc, sol] of archiveByScore.entries()) {
+      if (sc >= archiveMaxScore - microBudget) {
+        const tradeoff = sc - sol.ev.sparsePenalty * 1.35;
+        if (tradeoff > bestTradeoff + 0.5) {
+          bestTradeoff = tradeoff;
+          bestSparseSol = sol;
+        }
+      }
+    }
+
+    const cleanBudget = Math.max(8, Math.round(archiveMaxScore * 0.13));
+    let bestCleanSol = bestSparseSol;
+    for (const [sc, sol] of archiveByScore.entries()) {
+      if (sc >= archiveMaxScore - cleanBudget) {
+        if (sol.ev.sparsePenalty < bestCleanSol.ev.sparsePenalty - 0.6 ||
+            (Math.abs(sol.ev.sparsePenalty - bestCleanSol.ev.sparsePenalty) <= 0.6 && sc > bestCleanSol.ev.realScore)) {
+          bestCleanSol = sol;
+        }
+      }
+    }
+
+    const topKeys = [];
+    const sparseIsExtreme = isSameSol(bestSparseSol, extremeSol);
+    const cleanIsSparse = isSameSol(bestCleanSol, bestSparseSol);
+    const cleanIsExtreme = isSameSol(bestCleanSol, extremeSol);
+
+    if (sparseIsExtreme && cleanIsExtreme) {
+      renderedSols['main_extreme'] = { sol: extremeSol, title: '⭐ 推薦：極限兼顧清爽版（已達極限且不塞車）', cardClass: 'recommended' };
+      topKeys.push('main_extreme');
+    } else {
+      if (!sparseIsExtreme) {
+        const diff = extremeSol.ev.realScore - bestSparseSol.ev.realScore;
+        renderedSols['main_sparse'] = { sol: bestSparseSol, title: `⭐ 推薦：微疏高次數版（少 ${diff} 次）`, cardClass: 'recommended' };
+        topKeys.push('main_sparse');
+      }
+      if (!cleanIsSparse && !cleanIsExtreme) {
+        const diff = extremeSol.ev.realScore - bestCleanSol.ev.realScore;
+        renderedSols['main_clean'] = { sol: bestCleanSol, title: `🌿 清爽防搶洞版（少 ${diff} 次）`, cardClass: 'clean' };
+        topKeys.push('main_clean');
+      }
+      renderedSols['main_extreme'] = { sol: extremeSol, title: '🔥 理論極限探索版（最高次數）', cardClass: '' };
+      topKeys.push('main_extreme');
+    }
+
+    // 整理前 6 名不同尺寸／疏密候選擺法（排除已經在主卡片完全相同的，或保留供橫向比較）
+    const poolList = Array.from(archiveByScoreDim.values())
+      .filter(s => s.ev.realScore >= archiveMaxScore - Math.max(12, Math.round(archiveMaxScore * 0.16)))
+      .sort((a, b) => {
+        if (b.ev.realScore !== a.ev.realScore) return b.ev.realScore - a.ev.realScore;
+        return a.ev.sparsePenalty - b.ev.sparsePenalty;
+      });
+
+    const extraKeys = [];
+    for (const cand of poolList) {
+      const alreadyShown = Object.values(renderedSols).some(item => isSameSol(item.sol, cand));
+      if (!alreadyShown) {
+        const key = `pool_${extraKeys.length}`;
+        const diff = archiveMaxScore - cand.ev.realScore;
+        const diffLabel = diff === 0 ? '並列最高' : `少 ${diff} 次`;
+        renderedSols[key] = {
+          sol: cand,
+          title: `候選 #${extraKeys.length + 1}（${diffLabel}）`,
+          cardClass: ''
+        };
+        extraKeys.push(key);
+        if (extraKeys.length >= 6) break;
+      }
+    }
+
+    paintCards(topKeys, extraKeys);
+  }
+
+  function paintCards(topKeys, extraKeys) {
+    const mainContainer = document.getElementById('solverResults');
+    mainContainer.innerHTML = topKeys.map(k => buildCardHtml(k)).join('');
+
+    const poolWrap = document.getElementById('candidatePoolWrap');
+    const poolGrid = document.getElementById('candidatePoolGrid');
+    if (extraKeys.length > 0) {
+      poolWrap.style.display = 'block';
+      document.getElementById('poolSubtitle').textContent = `共保留 ${archiveByScoreDim.size} 種不同尺寸/分數組合，以下列出前 ${extraKeys.length} 組供對比`;
+      poolGrid.innerHTML = extraKeys.map(k => buildCardHtml(k)).join('');
+    } else {
+      poolWrap.style.display = 'none';
+    }
+  }
+
+  function buildCardHtml(key) {
+    const item = renderedSols[key];
+    const { sol, title, cardClass } = item;
+    const ev = sol.ev;
+    const splitStr = currentMode === 'AA_AB'
+      ? `AB ${ev.abScore} ＋ AA ${ev.aaScore}`
+      : `${ev.abPairs} 組 AB`;
+
+    const holeTag = ev.maxHoleDeps <= 1
+      ? `<span class="badge ok">極佳・無搶洞塞車</span>`
+      : (ev.maxHoleDeps <= 2
+          ? `<span class="badge ok">微疏・單洞最多 2 株</span>`
+          : `<span class="badge warn">塞車・單洞 ${ev.maxHoleDeps} 株搶位</span>`);
+
+    return `
+      <div class="result-card ${cardClass}" id="card_${key}">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+          <b style="font-size:0.94rem;">${title}</b>
+          <span class="dim-pill">${sol.H} × ${sol.W}</span>
+        </div>
+        <div style="margin-bottom:6px;">
+          <span class="stat-big">${ev.realScore} 次</span>
+          <span class="muted" style="margin-left:6px;">(${splitStr})</span>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;">
+          ${holeTag}
+          <span class="badge" style="background:#f3efe6; color:#4b5563;">1X花 ${ev.totalSingleX} 株</span>
+          <span class="badge" style="background:#f3efe6; color:#4b5563;">A雙洞 ${ev.twoPlusXA}/${ev.countA}</span>
+          <span class="badge" style="background:#f3efe6; color:#4b5563;">B雙洞 ${ev.twoPlusXB}/${ev.countB}</span>
+        </div>
+        <div class="grid-wrap" style="margin:6px 0 10px 0;">
+          ${renderMiniGridHtml(sol)}
+        </div>
+        <div class="row" style="margin-top:auto; margin-bottom:0;">
+          <button class="btn" onclick="rotateSolution('${key}')" title="順時針旋轉 90 度">↻ 旋轉</button>
+          <button class="btn" onclick="flipSolution('${key}')" title="左右鏡像翻轉">⇄ 翻轉</button>
+          <button class="btn primary" onclick="applySolutionToEditor('${key}')">← 載入左側</button>
+          <button class="btn" onclick="copySolutionText('${key}')">📋 複製</button>
+        </div>
+      </div>
+    `;
+  }
+
   function rotateSolution(key) {
-    const sol = lastSolutions[key];
-    if (!sol) return;
+    const item = renderedSols[key];
+    if (!item) return;
+    const sol = item.sol;
     const rot = rotateGridCW(sol.grid, sol.H, sol.W);
     const ev = evaluateGrid(rot.grid, rot.H, rot.W, currentMode, true);
-    lastSolutions[key] = { grid: rot.grid, H: rot.H, W: rot.W, ev };
-    renderSolverResults();
+    item.sol = { grid: rot.grid, H: rot.H, W: rot.W, ev };
+    document.getElementById(`card_${key}`).outerHTML = buildCardHtml(key);
   }
 
   function flipSolution(key) {
-    const sol = lastSolutions[key];
-    if (!sol) return;
+    const item = renderedSols[key];
+    if (!item) return;
+    const sol = item.sol;
     const flp = flipGridH(sol.grid, sol.H, sol.W);
     const ev = evaluateGrid(flp.grid, flp.H, flp.W, currentMode, true);
-    lastSolutions[key] = { grid: flp.grid, H: flp.H, W: flp.W, ev };
-    renderSolverResults();
+    item.sol = { grid: flp.grid, H: flp.H, W: flp.W, ev };
+    document.getElementById(`card_${key}`).outerHTML = buildCardHtml(key);
   }
 
   function renderMiniGridHtml(sol) {
@@ -1354,8 +1594,9 @@
   }
 
   function applySolutionToEditor(key) {
-    const sol = lastSolutions[key];
-    if (!sol) return;
+    const item = renderedSols[key];
+    if (!item) return;
+    const sol = item.sol;
     editorH = sol.H;
     editorW = sol.W;
     editorGrid = new Int8Array(sol.grid);
@@ -1364,8 +1605,9 @@
   }
 
   function copySolutionText(key) {
-    const sol = lastSolutions[key];
-    if (!sol) return;
+    const item = renderedSols[key];
+    if (!item) return;
+    const sol = item.sol;
     const text = gridToText(sol.grid, sol.H, sol.W, '\n');
     navigator.clipboard?.writeText(text).then(() => {
       alert('已複製目前方向的陣型文字！');
@@ -1373,82 +1615,6 @@
       document.getElementById('textBox').value = text;
       copyText('textBox');
     });
-  }
-
-  function isSameSol(a, b) {
-    if (!a || !b) return false;
-    if (a === b) return true;
-    return a.ev.realScore === b.ev.realScore &&
-           a.H === b.H && a.W === b.W &&
-           gridToText(a.grid, a.H, a.W) === gridToText(b.grid, b.H, b.W);
-  }
-
-  function renderSolverResults() {
-    const { sparse, clean, extreme } = lastSolutions;
-    if (!extreme) return;
-
-    function cardHtml(sol, key, title, cardClass) {
-      const ev = sol.ev;
-      const splitStr = currentMode === 'AA_AB'
-        ? `AB ${ev.abScore} ＋ AA ${ev.aaScore}`
-        : `${ev.abPairs} 組 AB`;
-
-      const holeTag = ev.maxHoleDeps <= 1
-        ? `<span class="badge ok">極佳・無搶洞塞車</span>`
-        : (ev.maxHoleDeps <= 2
-            ? `<span class="badge ok">微疏・單洞最多 2 株</span>`
-            : `<span class="badge warn">塞車・單洞 ${ev.maxHoleDeps} 株搶位</span>`);
-
-      return `
-        <div class="result-card ${cardClass}">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-            <b style="font-size:0.94rem;">${title}</b>
-            <span class="dim-pill">${sol.H} × ${sol.W}</span>
-          </div>
-          <div style="margin-bottom:6px;">
-            <span class="stat-big">${ev.realScore} 次</span>
-            <span class="muted" style="margin-left:6px;">(${splitStr})</span>
-          </div>
-          <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;">
-            ${holeTag}
-            <span class="badge" style="background:#f3efe6; color:#4b5563;">1X花 ${ev.totalSingleX} 株</span>
-            <span class="badge" style="background:#f3efe6; color:#4b5563;">A雙洞 ${ev.twoPlusXA}/${ev.countA}</span>
-            <span class="badge" style="background:#f3efe6; color:#4b5563;">B雙洞 ${ev.twoPlusXB}/${ev.countB}</span>
-          </div>
-          <div class="grid-wrap" style="margin:6px 0 10px 0;">
-            ${renderMiniGridHtml(sol)}
-          </div>
-          <div class="row" style="margin-top:auto; margin-bottom:0;">
-            <button class="btn" onclick="rotateSolution('${key}')" title="順時針旋轉 90 度">↻ 旋轉</button>
-            <button class="btn" onclick="flipSolution('${key}')" title="左右鏡像翻轉">⇄ 翻轉</button>
-            <button class="btn primary" onclick="applySolutionToEditor('${key}')">← 載入左側</button>
-            <button class="btn" onclick="copySolutionText('${key}')">📋 複製</button>
-          </div>
-        </div>
-      `;
-    }
-
-    const cards = [];
-    const sparseIsExtreme = isSameSol(sparse, extreme);
-    const cleanIsSparse = isSameSol(clean, sparse);
-    const cleanIsExtreme = isSameSol(clean, extreme);
-
-    if (sparseIsExtreme && cleanIsExtreme) {
-      cards.push(cardHtml(extreme, 'extreme', '⭐ 推薦：極限兼顧清爽版（已達極限且不塞車）', 'recommended'));
-    } else {
-      if (!sparseIsExtreme) {
-        const diff = extreme.ev.realScore - sparse.ev.realScore;
-        cards.push(cardHtml(sparse, 'sparse', `⭐ 推薦：微疏高次數版（少 ${diff} 次）`, 'recommended'));
-      }
-      if (!cleanIsSparse && !cleanIsExtreme) {
-        const diff = extreme.ev.realScore - clean.ev.realScore;
-        cards.push(cardHtml(clean, 'clean', `🌿 清爽防搶洞版（少 ${diff} 次）`, 'clean'));
-      }
-      cards.push(cardHtml(extreme, 'extreme', '🔥 理論極限探索版（最高次數）', ''));
-    }
-
-    const container = document.getElementById('solverResults');
-    container.innerHTML = cards.join('');
   }
 
   // 初始化載入示範
