@@ -1620,5 +1620,264 @@
   // 初始化載入示範
   loadSample3x10();
 </script>
+<!-- 把這整段貼在原本 HTML 的 </body> 正上方 -->
+<style>
+  :root {
+    color-scheme: dark;
+    --bg:#111729; --card:#1a2239; --soft:#141b30; --border:#2e3958;
+    --text:#e8ebf7; --muted:#9ea8c6;
+    --primary:#8fe0bc; --primary-hover:#aaeccd; --on-primary:#0e2a20;
+    --a-bg:#173f38; --a-bd:#4fc79b; --a-tx:#b8f3da;
+    --b-bg:#29305f; --b-bd:#8c9bf5; --b-tx:#d3d9ff;
+    --x-bg:#1f273d; --x-bd:#343f60; --x-tx:#737ea0;
+    --danger:#ff7b87; --warn:#f4c56a;
+  }
+  body { padding:24px 16px; font-family:"Noto Sans TC",-apple-system,"Microsoft JhengHei",sans-serif; }
+  header, .card { border-radius:18px; box-shadow:0 12px 32px #070b1666; }
+  header { background:linear-gradient(120deg,#222b4d,#1a2239 60%); }
+  header h1 { font-size:1.4rem; letter-spacing:.03em; }
+  .mode-switch, .dim-pill, .progress-bar { background:var(--soft); }
+  input[type="number"], textarea, .grid-wrap, .stats-box, .result-card,
+  #solverResults > .muted { background:var(--soft) !important; color:var(--text); }
+  #solverResults > .muted { color:var(--muted); }
+  .result-card.recommended { border-color:var(--primary); background:#152b31 !important; }
+  .result-card.clean { border-color:var(--b-bd); }
+  .btn, .chip { background:#242e4b; color:var(--text); border-color:var(--border); }
+  .btn:hover, .chip:hover { background:#303c60; color:var(--text); }
+  .btn.primary, .mode-btn.active { background:var(--primary); border-color:var(--primary); color:var(--on-primary); }
+  .btn.primary:hover { background:var(--primary-hover); }
+  .brush-btn[data-val="cycle"] { background:#3a2f5e; color:#e0d4ff; }
+  .brush-btn.active { border-color:#fff; }
+  .badge.ok { background:var(--a-bg); color:var(--a-tx); }
+  .badge.warn, .cell.warn-1x::after { background:#4a391c; color:#ffdc98; }
+  .badge.err { background:#4c2230; color:#ffc1c7; }
+  .badge[style] { background:#27314f !important; color:#c7cee6 !important; }
+  .cell.dead { background:#51222f !important; color:#ffc1c7 !important; }
+  .legend b { color:var(--warn) !important; }
+  .stats-box[style*="#fef2f2"] { color:#ffc1c7 !important; background:#3b1d2a !important; }
+  :focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+</style>
+<script>
+(() => {
+  const rules = [
+    [/推薦：極限兼顧清爽版（已達極限且不塞車）/g, '推薦：次數最高'],
+    [/推薦：微疏高次數版（少 (\d+) 次）/g, '推薦：均衡型（比最高少 $1 次）'],
+    [/🌿 清爽防搶洞版（少 (\d+) 次）/g, '🌿 空地充足型（比最高少 $1 次）'],
+    [/🔥 理論極限探索版（最高次數）/g, '次數最高型'],
+    [/極佳・無搶洞塞車|無單洞搶洞塞車/g, '沒有花需要共用唯一空地'],
+    [/微疏・單洞最多 2 株/g, '最多 2 株共用唯一空地'],
+    [/塞車・單洞 (\d+) 株搶位|單洞最多 (\d+) 株 1X 花搶洞/g, '$1$2 株共用同一個唯一空地'],
+    [/多株單洞花搶同一洞/g, '多株花的唯一空地是同一格'],
+    [/空地品質：/g, '有 2 格以上空地：'],
+    [/([AB])雙洞 (?=\d)/g, '$1 花有 2 格以上空地：'],
+    [/([AB]) 雙洞/g, '$1 花'],
+    [/1X ?花共? ?(\d+) 株/g, '只剩 1 格空地：$1 株'],
+    [/違規死格/g, '不符合規則'],
+    [/多輪 PK 最佳擺法求解器/g, '自動找最佳擺法'],
+    [/深度規劃（自動 3 輪多尺寸 PK）/g, '開始計算'],
+    [/「深度規劃」/g, '「開始計算」'],
+    [/再加搜 3 輪挑戰更高紀錄/g, '繼續找更好的擺法'],
+    [/多尺寸交叉 PK/g, '比較各種尺寸'],
+    [/輪 PK/g, '輪計算'],
+    [/更多高分候選擺法比較（不同尺寸／疏密取向，自己挑最順眼的）/g, '其他不錯的擺法']
+  ];
+  const rename = () => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.parentElement.closest('script, style, textarea')) continue;
+      const next = rules.reduce((s, [from, to]) => s.replace(from, to), node.nodeValue);
+      if (next !== node.nodeValue) node.nodeValue = next;
+    }
+  };
+  const originalSetMode = setMode;
+  setMode = (mode) => {
+    if (isSolving || currentMode === mode) return;
+    archiveMaxScore = -1; // 讓原本的 setMode 不會自動開始計算
+    originalSetMode(mode);
+    renderedSols = {};
+    document.getElementById('solverResults').innerHTML =
+      '<div class="muted" style="grid-column:1/-1; padding:20px; text-align:center;">已切換模式，按「開始計算」取得新結果。</div>';
+    document.getElementById('candidatePoolWrap').style.display = 'none';
+    document.getElementById('continueBtn').style.display = 'none';
+    document.getElementById('solverStatus').textContent = '';
+  };
+
+  rename();
+  new MutationObserver(rename).observe(document.body, { childList:true, subtree:true, characterData:true });
+})();
+</script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'flowerPlanner2', FAV = 'flowerPlannerFavs';
+  const fields = ['inputA', 'inputB', 'maxH', 'maxW'];
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+  const button = (text, onClick, parent) => {
+    const b = document.createElement('button');
+    b.className = 'btn'; b.textContent = text; b.onclick = onClick;
+    parent.appendChild(b);
+    return b;
+  };
+
+  const snap = () => ({ H: editorH, W: editorW, g: Array.from(editorGrid) });
+  const apply = (s) => {
+    editorH = s.H; editorW = s.W; editorGrid = Int8Array.from(s.g);
+    syncTextBoxFromEditor(); renderEditor();
+  };
+  const save = () => store(KEY, {
+    ...snap(), mode: currentMode, inputs: fields.map((id) => $(id).value)
+  });
+
+  // 復原／重做
+  const board = $('editorBoard');
+  const toolbar = document.createElement('div');
+  toolbar.className = 'row';
+  board.parentElement.before(toolbar);
+  let past = [], pos = 0, painting = null;
+  const record = () => {
+    const s = snap();
+    if (JSON.stringify(s) !== JSON.stringify(past[pos])) {
+      past = past.slice(0, pos + 1).concat(s).slice(-100);
+      pos = past.length - 1;
+    }
+    save();
+  };
+  const step = (d) => {
+    if (!past[pos + d]) return;
+    pos += d;
+    apply(past[pos]);
+  };
+  button('↶ 復原', () => step(-1), toolbar);
+  button('↷ 重做', () => step(1), toolbar);
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.target.closest('input, textarea')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z') { e.preventDefault(); step(e.shiftKey ? 1 : -1); }
+    if (k === 'y') { e.preventDefault(); step(1); }
+  });
+
+  // 讀回上次狀態
+  // 移除示範按鈕，預設改為 A 20、B 5
+  document.querySelector('button[onclick="loadSample3x10()"]')?.remove();
+  $('inputA').value = 20;
+  $('inputB').value = 5;
+  const rows = ['AAAAAAAAAA', 'XBXBXBXBBX', 'AAAAAAAAAA'];
+  apply({ H: 3, W: 10, g: Array.from(rows.join(''), charToCode) });
+
+  const saved = load(KEY, null);
+  if (saved) {
+    setMode(saved.mode);
+    fields.forEach((id, i) => { $(id).value = saved.inputs[i]; });
+    apply(saved);
+  }
+  past = [snap()];
+
+  const originalRender = renderEditor;
+  renderEditor = () => { originalRender(); if (painting === null) record(); };
+  document.addEventListener('input', save);
+  document.addEventListener('click', save);
+
+  // 按住拖曳塗色
+  board.style.touchAction = 'none';
+  const cellAt = (e) => {
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cell');
+    return el && board.contains(el) ? Array.from(board.children).indexOf(el) : -1;
+  };
+  const paint = (i) => {
+    if (i < 0 || editorGrid[i] === painting) return;
+    editorGrid[i] = painting;
+    syncTextBoxFromEditor(); renderEditor();
+  };
+  board.addEventListener('click', (e) => e.stopPropagation(), true);
+  board.addEventListener('pointerdown', (e) => {
+    const i = cellAt(e);
+    if (i < 0) return;
+    e.preventDefault();
+    painting = e.button === 2 ? 0
+      : currentBrush === 'cycle' ? (editorGrid[i] + 1) % 3 : Number(currentBrush);
+    paint(i);
+  });
+  document.addEventListener('pointermove', (e) => { if (painting !== null) paint(cellAt(e)); });
+  const endPaint = () => { if (painting !== null) { painting = null; record(); } };
+  document.addEventListener('pointerup', endPaint);
+  document.addEventListener('pointercancel', endPaint);
+
+  // 收藏擺法
+  const favBox = document.createElement('div');
+  favBox.style.marginTop = '12px';
+  favBox.innerHTML = '<b>我的收藏</b><div class="row"><input id="favName" placeholder="幫這個陣型取名字" style="flex:1; padding:8px; border-radius:8px; border:1px solid var(--border); background:var(--soft); color:var(--text);"></div><div></div>';
+  $('textBox').parentElement.after(favBox);
+  const list = favBox.lastElementChild;
+  const setFavs = (favs) => {
+    if (!store(FAV, favs)) alert('這個瀏覽器無法儲存收藏');
+    showFavs();
+  };
+  const showFavs = () => {
+    list.innerHTML = '';
+    load(FAV, []).forEach((f, i) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const name = document.createElement('span');
+      name.textContent = `${f.name}（${f.H} × ${f.W}）`;
+      name.style.flex = '1';
+      row.appendChild(name);
+      button('載入', () => apply(f), row);
+      button('刪除', () => setFavs(load(FAV, []).filter((_, j) => j !== i)), row);
+      list.appendChild(row);
+    });
+  };
+  button('⭐ 收藏目前陣型', () => {
+    const favs = load(FAV, []);
+    const name = $('favName').value.trim() || `陣型 ${favs.length + 1}`;
+    $('favName').value = '';
+    setFavs(favs.concat({ name, ...snap() }));
+  }, favBox.querySelector('.row'));
+  showFavs();
+
+  // 分享網址
+  button('🔗 複製分享網址', () => {
+    const p = new URLSearchParams({ g: gridToText(editorGrid, editorH, editorW, '-'), m: currentMode });
+    fields.forEach((id) => { if ($(id).value !== '') p.set(id, $(id).value); });
+    const url = `${location.href.split('#')[0]}#${p}`;
+    const manual = () => prompt('請手動複製這個網址', url);
+    if (location.protocol === 'file:') alert('目前是開本機檔案，這個網址別人打不開。要先把網頁放到網路上。');
+    if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => alert('已複製分享網址'), manual);
+    else manual();
+  }, favBox.querySelector('.row'));
+
+  const openShared = () => {
+    const p = new URLSearchParams(location.hash.slice(1));
+    const rows = (p.get('g') || '').split('-');
+    const W = rows[0].length;
+    if (rows.length > 20 || W > 20 || !rows.every((r) => r.length === W && /^[ABX]+$/.test(r))) return;
+    setMode(p.get('m') === 'AA_AB' ? 'AA_AB' : 'AB');
+    fields.forEach((id) => { $(id).value = p.get(id) ?? ''; });
+    apply({ H: rows.length, W, g: Array.from(rows.join(''), charToCode) });
+    history.replaceState(null, '', location.href.split('#')[0]); // 之後重新整理不會蓋掉對方的修改
+  };
+  openShared();
+  window.addEventListener('hashchange', openShared);
+
+  // 停止計算
+  let stopped = false;
+  const stopBtn = button('⏹ 停止', () => { stopped = true; }, $('solveBtn').parentElement);
+  stopBtn.style.display = 'none';
+  const originalChain = runSAChain;
+  runSAChain = (grid, ...rest) => (stopped ? grid : originalChain(grid, ...rest));
+  const originalSolver = runSolver;
+  runSolver = async (more) => {
+    if (isSolving) return;
+    stopped = false;
+    stopBtn.style.display = 'inline-block';
+    try { await originalSolver(more); } finally { stopBtn.style.display = 'none'; }
+    if (!stopped) return;
+    $('solverStatus').textContent = archiveMaxScore >= 0
+      ? `已停止，目前最高 ${archiveMaxScore} 次` : '已停止';
+    if (archiveMaxScore < 0) $('solverResults').innerHTML = '';
+  };
+})();
+</script>
 </body>
 </html>
