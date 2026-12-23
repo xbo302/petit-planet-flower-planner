@@ -1620,7 +1620,6 @@
   // 初始化載入示範
   loadSample3x10();
 </script>
-<!-- 把這整段貼在原本 HTML 的 </body> 正上方 -->
 <style>
   :root {
     color-scheme: dark;
@@ -1710,7 +1709,7 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const KEY = 'flowerPlanner2', FAV = 'flowerPlannerFavs';
+  const KEY = 'flowerPlanner3', FAV = 'flowerPlannerFavs';
   const fields = ['inputA', 'inputB', 'maxH', 'maxW'];
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
@@ -1763,8 +1762,8 @@
   document.querySelector('button[onclick="loadSample3x10()"]')?.remove();
   $('inputA').value = 20;
   $('inputB').value = 5;
-  const rows = ['AAAAAAAAAA', 'XBXBXBXBBX', 'AAAAAAAAAA'];
-  apply({ H: 3, W: 10, g: Array.from(rows.join(''), charToCode) });
+  const rows = ['AXAAAXAAAAA', 'ABXBABABXBA', 'AAAXAXAXAXA'];
+  apply({ H: 3, W: 11, g: Array.from(rows.join(''), charToCode) });
 
   const saved = load(KEY, null);
   if (saved) {
