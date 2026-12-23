@@ -1878,5 +1878,134 @@
   };
 })();
 </script>
+<script>
+(() => {
+  // 朵數 = 同時能湊成幾組不重複的配對（每株只算一次）
+  const analyze = (grid, H, W) => {
+    const n = H * W;
+    const adj = Array.from({ length: n }, () => []);
+    const ok = (a, b) => a && b && (currentMode === 'AB' ? a !== b : a === 1 || b === 1);
+    let idle = 0;
+    for (let i = 0; i < n; i++) {
+      if (!grid[i]) continue;
+      for (const [dr, dc] of DIRS) {
+        const r = Math.floor(i / W) + dr, c = i % W + dc;
+        if (r >= 0 && r < H && c >= 0 && c < W && ok(grid[i], grid[r * W + c])) adj[i].push(r * W + c);
+      }
+      if (!adj[i].length) idle++;
+    }
+    // 最大配對（blossom 演算法，同色 AA 也適用）
+    const match = Array(n).fill(-1);
+    let pairs = 0;
+    for (let root = 0; root < n; root++) {
+      if (match[root] !== -1 || !adj[root].length) continue;
+      const par = Array(n).fill(-1), base = [...Array(n).keys()], used = Array(n).fill(false), q = [root];
+      used[root] = true;
+      const lca = (a, b) => {
+        const seen = new Set();
+        for (;;) { a = base[a]; seen.add(a); if (match[a] === -1) break; a = par[match[a]]; }
+        for (;;) { b = base[b]; if (seen.has(b)) return b; b = par[match[b]]; }
+      };
+      let end = -1;
+      for (let h = 0; h < q.length && end === -1; h++) {
+        const v = q[h];
+        for (const u of adj[v]) {
+          if (base[v] === base[u] || match[v] === u) continue;
+          if (u === root || (match[u] !== -1 && par[match[u]] !== -1)) {
+            const top = lca(v, u), blossom = new Set();
+            const mark = (x, child) => {
+              while (base[x] !== top) {
+                blossom.add(base[x]); blossom.add(base[match[x]]);
+                par[x] = child; child = match[x]; x = par[match[x]];
+              }
+            };
+            mark(v, u); mark(u, v);
+            for (let i = 0; i < n; i++) if (blossom.has(base[i])) {
+              base[i] = top;
+              if (!used[i]) { used[i] = true; q.push(i); }
+            }
+          } else if (par[u] === -1) {
+            par[u] = v;
+            if (match[u] === -1) { end = u; break; }
+            used[match[u]] = true; q.push(match[u]);
+          }
+        }
+      }
+      if (end !== -1) pairs++;
+      while (end !== -1) {
+        const v = par[end], next = match[v];
+        match[end] = v; match[v] = end; end = next;
+      }
+    }
+    return { pairs, idle };
+  };
+
+  const info = (s) => (s.info ??= analyze(s.grid, s.H, s.W));
+  const compare = (a, b) => b.ev.realScore - a.ev.realScore || info(b).pairs - info(a).pairs ||
+    info(a).idle - info(b).idle || a.ev.sparsePenalty - b.ev.sparsePenalty;
+
+  // 搜尋時另外記住「同次數中最好的那個」
+  let best = null, sig = '';
+  const track = (grid, H, W, ev) => {
+    if (ev.deadCount || (best && ev.realScore < best.ev.realScore)) return;
+    if (best && ev.realScore === best.ev.realScore) {
+      const N = ev.countA + ev.countB;
+      const max = currentMode === 'AB' ? Math.min(ev.countA, ev.countB) : Math.min(ev.countA, Math.floor(N / 2));
+      if (info(best).pairs === max && info(best).idle === 0 && ev.sparsePenalty >= best.ev.sparsePenalty - 1e-6) return;
+    }
+    const t = trimGrid(grid, H, W);
+    const s = { ...t, ev: evaluateGrid(t.grid, t.H, t.W, currentMode, true) };
+    if (!best || compare(s, best) < 0) best = s;
+  };
+  const chain = runSAChain;
+  runSAChain = (g, H, W, mode, steps, sw, rng, rec) =>
+    chain(g, H, W, mode, steps, sw, rng, (...a) => { rec(...a); track(...a); });
+  const solver = runSolver;
+  runSolver = (more) => {
+    if (isSolving) return;
+    const next = [currentMode, ...['inputA', 'inputB', 'maxH', 'maxW'].map((id) => document.getElementById(id).value)].join();
+    if (!more || next !== sig) best = null;
+    sig = next;
+    return solver(more);
+  };
+
+  renderAllSolverOutputs = () => {
+    const top = best || archiveByScore.get(archiveMaxScore);
+    renderedSols = { top: { sol: top, title: '⭐ 推薦：次數最高', cardClass: 'recommended' } };
+    const topKeys = ['top'], extraKeys = [];
+    const text = (s) => gridToText(s.grid, s.H, s.W);
+    const seen = new Set([text(top)]);
+    const rest = [...archiveByScoreDim.values()]
+      .filter((s) => info(s).idle === 0 && s.ev.realScore >= top.ev.realScore - Math.max(8, Math.round(top.ev.realScore * 0.13)))
+      .sort(compare);
+    const roomy = rest.filter((s) => info(s).pairs >= info(top).pairs && s.ev.sparsePenalty < top.ev.sparsePenalty - 0.6)
+      .sort((a, b) => a.ev.sparsePenalty - b.ev.sparsePenalty || compare(a, b))[0];
+    if (roomy) {
+      renderedSols.roomy = { sol: roomy, title: `🌿 空地充足型（比最高少 ${top.ev.realScore - roomy.ev.realScore} 次）`, cardClass: 'clean' };
+      topKeys.push('roomy');
+      seen.add(text(roomy));
+    }
+    for (const s of rest) {
+      if (extraKeys.length >= 6) break;
+      if (seen.has(text(s))) continue;
+      seen.add(text(s));
+      const key = `pool_${extraKeys.length}`;
+      renderedSols[key] = { sol: s, title: `候選 #${extraKeys.length + 1}`, cardClass: '' };
+      extraKeys.push(key);
+    }
+    paintCards(topKeys, extraKeys);
+  };
+
+  const line = (i) => `<div style="margin-bottom:6px;"><b>最多出 ${i.pairs} 朵</b>，閒置 ${i.idle} 株</div>`;
+  const card = buildCardHtml;
+  buildCardHtml = (key) => card(key).replace('<div class="grid-wrap"', () => line(info(renderedSols[key].sol)) + '<div class="grid-wrap"');
+  const editor = renderEditor;
+  renderEditor = () => {
+    editor();
+    document.getElementById('editorStats').insertAdjacentHTML('beforeend', line(analyze(editorGrid, editorH, editorW)));
+  };
+  renderEditor();
+})();
+</script>
 </body>
 </html>
