@@ -1937,21 +1937,40 @@
         match[end] = v; match[v] = end; end = next;
       }
     }
-    return { pairs, idle };
+    // 每一組要分到一格自己的空地（任一親代旁邊，含場地外圍）
+    const owner = new Map();
+    const holes = (i) => DIRS.map(([dr, dc]) => [Math.floor(i / W) + dr, i % W + dc])
+      .filter(([r, c]) => r < 0 || r >= H || c < 0 || c >= W || !grid[r * W + c]).map(String);
+    const claim = (p, seen) => holes(p[0]).concat(holes(p[1])).some((h) => {
+      if (seen.has(h)) return false;
+      seen.add(h);
+      if (owner.has(h) && !claim(owner.get(h), seen)) return false;
+      owner.set(h, p);
+      return true;
+    });
+    let sprouts = 0;
+    match.forEach((j, i) => { if (j > i && claim([i, j], new Set())) sprouts++; });
+    return { pairs, idle, sprouts };
   };
 
+  const picker = document.createElement('label');
+  picker.className = 'row';
+  picker.innerHTML = '唯一空地最多幾株共用 <select style="padding:6px; border-radius:8px; background:var(--soft); color:var(--text);"><option value="1">不共用（建議）</option><option value="2">2 株</option><option value="999">不限（只看次數）</option></select>';
+  document.getElementById('solverResults').before(picker);
+  const limit = () => Number(picker.querySelector('select').value);
+
   const info = (s) => (s.info ??= analyze(s.grid, s.H, s.W));
-  const compare = (a, b) => b.ev.realScore - a.ev.realScore || info(b).pairs - info(a).pairs ||
+  const compare = (a, b) => b.ev.realScore - a.ev.realScore || info(b).sprouts - info(a).sprouts || info(b).pairs - info(a).pairs ||
     info(a).idle - info(b).idle || a.ev.sparsePenalty - b.ev.sparsePenalty;
 
   // 搜尋時另外記住「同次數中最好的那個」
   let best = null, sig = '';
   const track = (grid, H, W, ev) => {
-    if (ev.deadCount || (best && ev.realScore < best.ev.realScore)) return;
+    if (ev.deadCount || ev.maxHoleDeps > limit() || (best && ev.realScore < best.ev.realScore)) return;
     if (best && ev.realScore === best.ev.realScore) {
       const N = ev.countA + ev.countB;
       const max = currentMode === 'AB' ? Math.min(ev.countA, ev.countB) : Math.min(ev.countA, Math.floor(N / 2));
-      if (info(best).pairs === max && info(best).idle === 0 && ev.sparsePenalty >= best.ev.sparsePenalty - 1e-6) return;
+      if (info(best).sprouts === max && info(best).idle === 0 && ev.sparsePenalty >= best.ev.sparsePenalty - 1e-6) return;
     }
     const t = trimGrid(grid, H, W);
     const s = { ...t, ev: evaluateGrid(t.grid, t.H, t.W, currentMode, true) };
@@ -1970,13 +1989,18 @@
   };
 
   renderAllSolverOutputs = () => {
-    const top = best || archiveByScore.get(archiveMaxScore);
+    const top = best;
+    if (!top) {
+      document.getElementById('solverResults').innerHTML = '<div class="muted">這次沒找到符合空地限制的擺法，請放寬場地或共用株數後再算一次。</div>';
+      document.getElementById('candidatePoolWrap').style.display = 'none';
+      return;
+    }
     renderedSols = { top: { sol: top, title: '⭐ 推薦：次數最高', cardClass: 'recommended' } };
     const topKeys = ['top'], extraKeys = [];
     const text = (s) => gridToText(s.grid, s.H, s.W);
     const seen = new Set([text(top)]);
     const rest = [...archiveByScoreDim.values()]
-      .filter((s) => info(s).idle === 0 && s.ev.realScore >= top.ev.realScore - Math.max(8, Math.round(top.ev.realScore * 0.13)))
+      .filter((s) => info(s).idle === 0 && s.ev.maxHoleDeps <= limit() && s.ev.realScore >= top.ev.realScore - Math.max(8, Math.round(top.ev.realScore * 0.13)))
       .sort(compare);
     const roomy = rest.filter((s) => info(s).pairs >= info(top).pairs && s.ev.sparsePenalty < top.ev.sparsePenalty - 0.6)
       .sort((a, b) => a.ev.sparsePenalty - b.ev.sparsePenalty || compare(a, b))[0];
@@ -1996,7 +2020,7 @@
     paintCards(topKeys, extraKeys);
   };
 
-  const line = (i) => `<div style="margin-bottom:6px;"><b>最多出 ${i.pairs} 朵</b>，閒置 ${i.idle} 株</div>`;
+  const line = (i) => `<div style="margin-bottom:6px;"><b>最多出 ${i.pairs} 朵</b>（${i.sprouts} 朵有自己的空地），閒置 ${i.idle} 株</div>`;
   const card = buildCardHtml;
   buildCardHtml = (key) => card(key).replace('<div class="grid-wrap"', () => line(info(renderedSols[key].sol)) + '<div class="grid-wrap"');
   const editor = renderEditor;
